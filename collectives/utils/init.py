@@ -2,6 +2,7 @@
 
 import functools
 import operator
+import os
 import sqlite3
 import sys
 import uuid
@@ -210,16 +211,20 @@ def init_config(app, force=False, path="collectives/configuration.yaml", clean=T
                         )
                     continue
 
+                hidden = config.get("hidden", False)
                 if item is None:
                     app.logger.info(f"Absent configuration item {name}: creating")
                     item = ConfigurationItem(name)
+                    item.hidden = hidden
                     item.content = config["content"]
                 elif force or config.get("force", False):
                     Configuration.uncache(item.name)
+                    item.hidden = hidden
                     item.content = config["content"]
 
                 item.description = config["description"]
-                item.hidden = config.get("hidden", False)
+                item.hidden = hidden
+                item.sync_protection()
                 item.folder = folder
                 item.type = getattr(ConfigurationTypeEnum, config["type"])
                 db.session.add(item)
@@ -260,8 +265,23 @@ def populate_db(app):
 def is_running_migration() -> bool:
     """Detects whether we are running a migration command.
 
+    Every ``flask db <subcommand>`` counts (``current``, ``history`` and the others
+    also load the application), so that no start-up write happens behind a
+    migration, such as encrypting again the values a downgrade put back in clear.
+    The flask CLI is recognised whether it runs as ``flask`` under any path or as
+    ``python -m flask`` (``sys.argv[0]`` then ends with ``flask/__main__.py``).
+    A "db" given to another program (``pytest -k db``, ``--host db``) is only a
+    value, not the migration command group. Any program given both "db" and
+    "upgrade" also counts, as before.
+
     :return: True if running  a migration
     """
+    program = sys.argv[0] if sys.argv else ""
+    is_flask_cli = os.path.basename(program) == "flask" or program.endswith(
+        "flask/__main__.py"
+    )
+    if is_flask_cli and "db" in sys.argv[1:]:
+        return True
     if "db" in sys.argv and "upgrade" in sys.argv:
         return True
 

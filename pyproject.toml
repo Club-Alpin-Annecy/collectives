@@ -46,6 +46,7 @@ dependencies = [
     "flask-images",
     "setuptools",
     "apscheduler",
+    "cryptography>=50.0.2",
 ]
 
 [project.optional-dependencies]
