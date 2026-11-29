@@ -19,3 +19,72 @@
 #editor a:hover{
   text-decoration: none;
 }
+
+#administration #users-table {
+  .tabulator-cell {
+    vertical-align: top;
+  }
+
+  // Columns that do not fit on narrow screens, listed under each row.
+  .tabulator-responsive-collapse td {
+    vertical-align: top;
+  }
+
+  // Values (not their labels) wrap, even long email addresses.
+  .tabulator-responsive-collapse td + td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .user-tags {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    white-space: normal;
+
+    li {
+      margin-bottom: 0.25em;
+      line-height: 1.3;
+    }
+  }
+
+  .user-tag-name {
+    font-weight: $font-weight-medium;
+  }
+
+  .user-tag-activity {
+    color: $color-gray-medium;
+  }
+
+  // Tabulator hides an icon that overflows its cell (nowrap and ellipsis):
+  // let the icons wrap instead, should the column be too narrow.
+  .user-actions-cell {
+    white-space: normal;
+    text-overflow: clip;
+  }
+
+  .user-actions {
+    display: flex;
+    flex-wrap: wrap;
+
+    a, button {
+      display: inline-flex;
+      padding: 0.3em;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    form {
+      display: inline;
+      margin: 0;
+      padding: 0;
+    }
+
+    img {
+      width: 1.2em;
+      height: 1.2em;
+      margin: 0;
+    }
+  }
+}

@@ -148,7 +148,6 @@ class AdminUserSchema(UserSchema):
             "loxya_sync_uri",
             "roles_uri",
             "badges_uri",
-            "avatar_uri",
             "manage_uri",
             "profile_uri",
             "delete_uri",
