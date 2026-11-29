@@ -57,6 +57,29 @@
         exportBadgeSelect.addEventListener?.("change", updateExportLevels);
         exportActivityIdSelect.addEventListener("change", updateExportLevels);
         {% endif %}
+
+        {% if bulk_delete_form %}
+        const bulkDeleteBadgeSelect = document.getElementById("{{ bulk_delete_form.badge_id.id }}");
+        const bulkDeleteActivityIdSelect = document.getElementById("{{ bulk_delete_form.activity_id.id }}");
+        const bulkDeleteLevelSelect = document.getElementById("{{ bulk_delete_form.level.id }}");
+        // Skills set the activity of their badges: no activity to select for them
+        const bulkDeleteSkillLevels = {{ bulk_delete_form.skill_level_choices() | tojson }};
+        const updateBulkDeleteLevels = () => {
+            const isSkill = bulkDeleteBadgeSelect.value == "{{ models.BadgeIds.Skill.value }}";
+            bulkDeleteActivityIdSelect.closest(".controls").style.display = isSkill ? "none" : "";
+            if (isSkill) {
+                bulkDeleteLevelSelect.replaceChildren(
+                    ...bulkDeleteSkillLevels.map(([level, label]) => new Option(label, level))
+                );
+                bulkDeleteLevelSelect.style.display = "inline-block";
+            } else {
+                updateBadgeLevels(badgeLevels, bulkDeleteBadgeSelect, bulkDeleteActivityIdSelect, bulkDeleteLevelSelect);
+            }
+        };
+        updateBulkDeleteLevels();
+        bulkDeleteBadgeSelect.addEventListener("change", updateBulkDeleteLevels);
+        bulkDeleteActivityIdSelect.addEventListener("change", updateBulkDeleteLevels);
+        {% endif %}
       };
   </script>
 {% endblock %}
@@ -83,6 +106,30 @@
 <h4 class="heading-4">Export de la liste</h4>
 
 {{ generator.form_generator(export_form, url_for(routes['export'])) }}
+
+{% if bulk_delete_form %}
+<h4 class="heading-4">Suppression de tous les badges d'un niveau</h4>
+<p>
+  Supprime tous les badges d'un niveau de pratique pour une activité, ou tous les badges
+  d'une spécialisation, par exemple pour retirer une spécialisation ou un niveau de pratique
+  qui n'a plus cours.
+  La liste des badges concernés vous sera présentée avant toute suppression,
+  qui devra être confirmée.
+</p>
+<form action="{{ url_for(routes['bulk_delete']) }}" method="POST"
+      class="form form-vertical" id="bulk-delete-badge-form">
+  {% for field in (bulk_delete_form.badge_id, bulk_delete_form.activity_id, bulk_delete_form.level) %}
+    <div class="controls">
+      {{ field.label(class="label-top") }}
+      {{ field(class="input-100") }}
+    </div>
+  {% endfor %}
+  {{ bulk_delete_form.csrf_token }}
+  <div class="controls">
+    {{ bulk_delete_form.submit(class="button button-danger input-100") }}
+  </div>
+</form>
+{% endif %}
 
 </div>
 {% endblock %}

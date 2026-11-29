@@ -1,5 +1,6 @@
 """Module for base functions of badge management"""
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Iterable, List, Sequence, Union
@@ -12,6 +13,7 @@ from sqlalchemy import ColumnElement, and_, or_, true
 from collectives.forms.activity_type import ActivityTypeSelectionForm
 from collectives.forms.badge import (
     AddBadgeForm,
+    BulkDeleteBadgeForm,
     ExportBadgeForm,
     compute_default_expiration_date,
 )
@@ -120,6 +122,8 @@ def list_page(
                 must handle file imports (see :py:func:`add_badge`), and its
                 blueprint have a ``confirm_badge_import`` route calling
                 :py:func:`collectives.utils.badge_import.confirm_import`.
+                An optional ``bulk_delete`` key adds a form to delete all the
+                badges of a level, handled by :py:func:`bulk_delete_badges`.
     :param allow_add: Whether to allow adding new badges
     :param title: Title of the page. If None, computed from badge_types
     """
@@ -152,11 +156,19 @@ def list_page(
         activity_list=current_user.get_supervised_activities(),
     )
 
+    if "bulk_delete" in routes:
+        bulk_delete_form = BulkDeleteBadgeForm(badge_ids=badge_types)
+        if not bulk_delete_form.badge_id.choices:
+            bulk_delete_form = None
+    else:
+        bulk_delete_form = None
+
     activity_ids = [activity.id for activity in ActivityType.get_all_types()]
 
     return render_template(
         "activity_supervision/badges_list.html",
         add_badge_form=add_badge_form,
+        bulk_delete_form=bulk_delete_form,
         export_form=export_form,
         title=title or type_title(badge_types),
         badge_ids=[badge_id.value for badge_id in badge_types],
@@ -493,6 +505,99 @@ def delete_badge(badge_id: int, badge_type: BadgeIds = None) -> None:
     db.session.delete(badge)
     db.session.commit()
     return None
+
+
+BULK_DELETE_DISPLAYED_BADGES = 50
+""" Maximum number of badges listed on the confirmation page of
+:py:func:`bulk_delete_badges`."""
+
+
+def bulk_delete_badges(
+    badge_types: list[BadgeIds],
+    back_endpoint: str,
+    extends: str = "activity_supervision/activity_supervision.html",
+):
+    """Route for an activity supervisor to delete all the badges of a given type
+    and level, and of a given activity for practice level badges (skill badges
+    are deleted whatever their activity).
+
+    Badges are only deleted once confirmed (see
+    :py:class:`collectives.forms.badge.BulkDeleteBadgeForm`): otherwise, the
+    badges which would be deleted are displayed, with the confirmation form.
+    Only the badges the current user may manage (see
+    :py:func:`managed_badges_filter`) are deleted.
+
+    :param badge_types: The types of badge which may be deleted
+    :param back_endpoint: endpoint of the badge list page, to go back to
+    :param extends: template the confirmation page extends
+    :return: the response
+    """
+    form = BulkDeleteBadgeForm(badge_ids=badge_types)
+    back_url = url_for(back_endpoint)
+
+    if not form.validate_on_submit():
+        for field_name, errors in form.errors.items():
+            label = form[field_name].label.text if field_name in form else field_name
+            flash(f"Suppression des badges : {label} : {', '.join(errors)}", "error")
+        return redirect(back_url)
+
+    badge_id = form.badge_id.data
+    level = form.level.data
+
+    query = Badge.query.filter(
+        Badge.badge_id == badge_id,
+        Badge.level == level,
+        managed_badges_filter(current_user),
+    )
+    # Skill badges are deleted whatever their activity
+    activity_id = form.activity_id.data
+    if badge_id.requires_activity():
+        query = query.filter(Badge.activity_id == activity_id)
+    badges = query.all()
+
+    if form.is_confirmed(len(badges)):
+        for badge in badges:
+            db.session.delete(badge)
+        db.session.commit()
+        flash(f"{len(badges)} badge(s) supprimé(s).", "success")
+        return redirect(back_url)
+
+    if form.confirm.data:
+        flash(
+            "Suppression non confirmée : le nombre saisi ne correspond pas au "
+            "nombre de badges à supprimer. Aucun badge n'a été supprimé.",
+            "error",
+        )
+    form.confirmation.data = ""
+
+    badges.sort(
+        key=lambda badge: (
+            badge.activity_name,
+            badge.user.full_name() if badge.user else "",
+        )
+    )
+    count_by_activity = Counter(
+        badge.activity_name or "Sans activité" for badge in badges
+    )
+    level_desc = badge_id.level(level, activity_id=activity_id)
+    if activity_id is not None:
+        activity_name = db.session.get(ActivityType, activity_id).name
+    else:  # Skill badges: the activity is that of the skill
+        activity_name = level_desc.activity_name() if level_desc else ""
+
+    return render_template(
+        "activity_supervision/badge_bulk_delete.html",
+        form=form,
+        count=len(badges),
+        count_by_activity=sorted(count_by_activity.items()),
+        badges=badges[:BULK_DELETE_DISPLAYED_BADGES],
+        badge_name=badge_id.display_name(),
+        level_name=level_desc.name if level_desc else level,
+        activity_name=activity_name,
+        back_url=back_url,
+        extends=extends,
+        title="Suppression de badges",
+    )
 
 
 def type_title(badge_type: Union[BadgeIds, List[BadgeIds]]) -> str:

@@ -1,0 +1,99 @@
+{% extends extends %}
+
+{#
+  Confirmation page of the deletion of all the badges of a type, level and
+  activity (see collectives.utils.badges.bulk_delete_badges).
+#}
+
+{% block additionalhead %}
+<style>
+  .badge-bulk-delete table { border-collapse: collapse; width: 100%; margin-bottom: 1em; }
+  .badge-bulk-delete th, .badge-bulk-delete td { border-bottom: 1px solid #ddd; padding: 0.4em; text-align: left; }
+  .badge-bulk-delete .warning { color: #c62828; font-weight: bold; }
+  .badge-bulk-delete table.count-by-activity { width: auto; min-width: 20em; }
+  .badge-bulk-delete .actions { display: flex; gap: 1em; align-items: center; }
+</style>
+<script>
+  // The confirmation button is only enabled once the number of badges is typed
+  // (this is also checked by the server).
+  window.addEventListener("DOMContentLoaded", function () {
+    const input = document.getElementById("{{ form.confirmation.id }}");
+    const button = document.getElementById("{{ form.confirm.id }}");
+    if (!input || !button) return;
+    const update = () => { button.disabled = input.value.trim() !== "{{ count }}"; };
+    input.addEventListener("input", update);
+    update();
+  });
+</script>
+{% endblock %}
+
+{% block page_content %}
+<div class="page-content badge-bulk-delete" id="administration">
+  <h2 class="heading-2">{{ title }}</h2>
+
+  <p>
+    Badge : <strong>{{ badge_name }}</strong><br>
+    Niveau : <strong>{{ level_name }}</strong><br>
+    Activité : <strong>{{ activity_name }}</strong>
+  </p>
+
+  {% if not count %}
+    <p>Aucun badge ne correspond à ces critères : rien à supprimer.</p>
+    <a class="button button-primary" href="{{ back_url }}">Retour</a>
+  {% else %}
+    <p class="warning">
+      {{ count }} badge(s) vont être supprimés définitivement. Cette opération est irréversible.
+    </p>
+
+    {% if count_by_activity | length > 1 %}
+    <table class="count-by-activity">
+      <thead><tr><th>Activité</th><th>Badges</th></tr></thead>
+      <tbody>
+        {% for activity_name, activity_count in count_by_activity %}
+        <tr><td>{{ activity_name }}</td><td>{{ activity_count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if count > badges | length %}
+    <p>Les {{ badges | length }} premiers badges, sur {{ count }} :</p>
+    {% endif %}
+
+    <table>
+      <thead>
+        <tr><th>Adhérent</th><th>Activité</th><th>Expiration</th></tr>
+      </thead>
+      <tbody>
+        {% for badge in badges %}
+        <tr>
+          <td>{{ badge.user.full_name() if badge.user else "" }}</td>
+          <td>{{ badge.activity_name or "Sans activité" }}</td>
+          <td>{{ badge.expiration_date.strftime("%d/%m/%Y") if badge.expiration_date else "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if count > badges | length %}
+    <p>… et {{ count - badges | length }} autres badges.</p>
+    {% endif %}
+
+    <form action="" method="POST" class="form form-vertical" id="bulk-delete-confirm-form">
+      {{ form.csrf_token }}
+      <input type="hidden" name="{{ form.badge_id.name }}" value="{{ form.badge_id.data.value }}">
+      <input type="hidden" name="{{ form.activity_id.name }}" value="{{ form.activity_id.data or '' }}">
+      <input type="hidden" name="{{ form.level.name }}" value="{{ form.level.data }}">
+
+      <div class="controls">
+        {{ form.confirmation.label(class="label-top") }}
+        <div class="label-help">{{ form.confirmation.description }}</div>
+        {{ form.confirmation(class="input-100", inputmode="numeric") }}
+      </div>
+      <div class="controls actions">
+        <a class="button button-primary" href="{{ back_url }}">Annuler</a>
+        {{ form.confirm(class="button button-danger") }}
+      </div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -171,6 +171,119 @@ class ExportBadgeForm(OrderedForm, ActivityTypeSelectionForm):
             del self.level
 
 
+class BulkDeleteBadgeForm(OrderedForm, ActivityTypeSelectionForm):
+    """Form to delete all the badges of a given type and level.
+
+    Practice level badges are those of the selected activity. Skill badges are
+    those of the selected skill, whatever their activity: the activity field
+    does not apply to them.
+
+    Deletion takes two steps: the form is first submitted with
+    :py:attr:`submit`, which only displays the badges to delete, then with
+    :py:attr:`confirm`, along with the number of badges to delete typed in
+    :py:attr:`confirmation`.
+    """
+
+    badge_id = SelectField("Badge", coerce=BadgeIds.coerce)
+    activity_id = SelectField(
+        "Activité", coerce=coerce_optional(int), validate_choice=False
+    )
+    level = SelectField(
+        "Niveau",
+        coerce=coerce_optional(int),
+        validate_choice=False,
+        validators=[InputRequired()],
+    )
+    confirmation = StringField(
+        "Nombre de badges à supprimer",
+        description="Saisissez le nombre de badges qui vont être supprimés "
+        "pour confirmer la suppression.",
+        render_kw={"autocomplete": "off"},
+    )
+    confirm = SubmitField("Supprimer définitivement ces badges")
+
+    field_order = ["badge_id", "activity_id", "level", "*"]
+
+    def __init__(self, *args, badge_ids: list[BadgeIds], **kwargs):
+        """Overloaded constructor populating badge and activity lists
+
+        As in :py:class:`AddBadgeForm`, the activities are those the user
+        supervises (all for hotline users).
+
+        :param badge_ids: The types of badge which can be deleted. Only those
+            requiring a level are kept.
+        """
+        if current_user.is_hotline():
+            activity_list = ActivityType.get_all_types()
+        else:
+            activity_list = current_user.get_supervised_activities()
+
+        super().__init__(
+            *args,
+            prefix="bulk_delete",
+            activity_list=activity_list,
+            submit_label="Supprimer...",
+            **kwargs,
+        )
+        self.badge_id.choices = [
+            (badge_id.value, badge_id.display_name())
+            for badge_id in badge_ids
+            if badge_id.requires_level()
+        ]
+
+    def skill_level_choices(self) -> list[tuple[int, str]]:
+        """:return: the skills whose badges the user may delete, as
+        (level, label) choices: those without activity, and those of the
+        selectable activities"""
+        activity_ids = set(self.activity_ids())
+        levels = BadgeIds.Skill.levels(include_deprecated=True)
+        choices = [
+            (level, f"{desc.name} ({desc.activity_name()})")
+            for level, desc in levels.items()
+            if desc.activity_id is None or desc.activity_id in activity_ids
+        ]
+        return sorted(choices, key=lambda choice: choice[1].lower())
+
+    def validate_activity_id(self, field):
+        """WTFForms validator function that makes sure a selectable activity
+        is selected for practice level badges, and ignores the activity of
+        skill badges"""
+        badge_id = self.badge_id.data
+        if not isinstance(badge_id, BadgeIds):
+            return
+        if not badge_id.requires_activity():
+            field.data = None
+        elif field.data not in self.activity_ids():
+            raise ValidationError("Veuillez choisir une activité.")
+
+    def validate_level(self, field):
+        """WTFForms validator function that makes sure the level exists for the
+        selected badge type and activity"""
+        badge_id = self.badge_id.data
+        if not isinstance(badge_id, BadgeIds):
+            return
+        if badge_id == BadgeIds.Skill:
+            valid = field.data in dict(self.skill_level_choices())
+        else:
+            activity_id = self.activity_id.data
+            level_desc = badge_id.level(field.data, activity_id=activity_id)
+            valid = level_desc is not None and level_desc.is_compatible_with_activity(
+                activity_id
+            )
+        if not valid:
+            raise ValidationError("Niveau invalide pour ce badge et cette activité")
+
+    def is_confirmed(self, count: int) -> bool:
+        """Whether the deletion of the badges was confirmed.
+
+        :param count: the number of badges to delete
+        :return: True if :py:attr:`confirm` was pressed and the typed number
+            matches ``count``
+        """
+        typed = (self.confirmation.data or "").strip()
+        return bool(self.confirm.data) and count > 0 and typed == str(count)
+
+
 class RenewBadgeForm(ModelForm, FlaskForm):
     """Form for administrators to add badges to users"""
 

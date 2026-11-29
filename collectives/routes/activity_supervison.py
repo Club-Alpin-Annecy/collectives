@@ -523,6 +523,7 @@ def competency_badge_holders():
         "delete": "activity_supervision.delete_competency_badge",
         "renew": "activity_supervision.renew_competency_badge",
         "add": "activity_supervision.add_competency_badge",
+        "bulk_delete": "activity_supervision.bulk_delete_competency_badges",
     }
 
     return badges.list_page(
@@ -565,6 +566,17 @@ def delete_competency_badge(badge_id: int):
 
     badges.delete_badge(badge_id)
     return redirect(url_for(".competency_badge_holders"))
+
+
+@blueprint.route("/competency_badge_holders/bulk_delete", methods=["POST"])
+def bulk_delete_competency_badges():
+    """Route for an activity supervisor to delete all the competency badges of
+    a given type, level and activity, once confirmed (see
+    :py:func:`collectives.utils.badges.bulk_delete_badges`)."""
+    return badges.bulk_delete_badges(
+        badge_types=[BadgeIds.Practitioner, BadgeIds.Skill],
+        back_endpoint="activity_supervision.competency_badge_holders",
+    )
 
 
 @blueprint.route("/competency_badge_holders/renew/<int:badge_id>", methods=["POST"])
