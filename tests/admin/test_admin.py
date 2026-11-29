@@ -156,6 +156,23 @@ def test_export_search_results_with_role_filter(
     load_export_and_check(response, expected_count)
 
 
+@pytest.mark.parametrize("filter_field", ["roles", "badges"])
+def test_export_search_results_with_empty_filter(
+    admin_client, user1, user2, filter_field
+):
+    """Test that an empty role or badge filter is ignored by the export.
+
+    A cleared header filter is still sent, with an empty value.
+    """
+    expected_count = User.query.count()
+    response = admin_client.post(
+        "/administration/users/export",
+        data={"filters[0][field]": filter_field, "filters[0][value]": ""},
+    )
+    assert response.status_code == 200
+    load_export_and_check(response, expected_count)
+
+
 def test_admin_create_valideuser(admin_client):
     """Test  creation a new user."""
     response = admin_client.post(

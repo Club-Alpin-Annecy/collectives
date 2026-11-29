@@ -56,7 +56,8 @@ def apply_user_filters(query, request_args):
         value = request_args.get(f"filters[{i}][value]")
         field = request_args.get(f"filters[{i}][field]")
 
-        if value is None:
+        # A cleared header filter is sent with an empty value: ignore it
+        if not value:
             i += 1
             continue
 
