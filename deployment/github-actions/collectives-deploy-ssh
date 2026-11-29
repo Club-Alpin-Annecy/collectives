@@ -1,0 +1,18 @@
+#!/bin/bash
+# Forced command of the github-deploy SSH key (see README.md next to this file).
+#
+# The client cannot run anything else: the requested command is only read as a
+# release tag, then handed to collectives-deploy, the single command sudo allows.
+set -euo pipefail
+
+TAG="${SSH_ORIGINAL_COMMAND:-}"
+CLIENT="${SSH_CLIENT:-inconnu}"
+CLIENT="${CLIENT%% *}"
+if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "Refusé : seul un tag de release vX.Y est accepté." >&2
+    logger -t collectives-deploy-ssh "commande refusée depuis $CLIENT"
+    exit 2
+fi
+
+logger -t collectives-deploy-ssh "déploiement de $TAG demandé depuis $CLIENT"
+exec sudo -n /usr/local/sbin/collectives-deploy "$TAG"
