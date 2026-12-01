@@ -1,5 +1,7 @@
 """Tests that administration user filters only accept whitelisted columns."""
 
+import pytest
+
 
 def test_user_filter_on_unknown_field_is_ignored(hotline_client):
     """A filter on a non whitelisted attribute (eg password hash) is ignored."""
@@ -18,6 +20,18 @@ def test_user_filter_on_known_field(hotline_client, hotline_user):
     )
     data = response.get_json()["data"]
     assert [user["mail"] for user in data] == [hotline_user.mail]
+
+
+@pytest.mark.parametrize("filter_field", ["roles", "badges"])
+def test_user_filter_with_empty_value_is_ignored(hotline_client, filter_field):
+    """An empty role or badge filter, as sent by a cleared header filter, is ignored."""
+    base = hotline_client.get("/api/users/?page=1&size=50").get_json()
+    response = hotline_client.get(
+        f"/api/users/?page=1&size=50&filters[0][field]={filter_field}"
+        "&filters[0][value]="
+    )
+    assert response.status_code == 200
+    assert len(response.get_json()["data"]) == len(base["data"])
 
 
 def test_user_sort_on_unknown_field_is_ignored(hotline_client):
