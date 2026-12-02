@@ -44,6 +44,7 @@ from collectives.models.user import Gender, User, UserType, avatars
 from collectives.models.user_group import (
     GroupEventCondition,
     GroupLicenseCondition,
+    GroupLicenseSeniorityCondition,
     GroupRoleCondition,
     UserGroup,
 )
