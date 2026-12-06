@@ -1,17 +1,18 @@
 """Handle dynamic user groups, for restricting or payment options"""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import List
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Query
 
 from collectives.models.badge import Badge, BadgeIds
+from collectives.models.configuration import Configuration
 from collectives.models.event import Event
 from collectives.models.globals import db
 from collectives.models.registration import Registration, RegistrationStatus
 from collectives.models.role import Role, RoleIds
-from collectives.models.user import User
+from collectives.models.user import User, UserType
 from collectives.utils.time import current_time
 
 
@@ -242,6 +243,79 @@ class GroupLicenseCondition(db.Model, GroupConditionBase):
         )
 
 
+def license_season(time: date) -> int:
+    """Returns the FFCAM license season of a given date.
+
+    Seasons are named after the year they end in: licenses taken from
+    ``LICENSE_RENEWAL_MONTH`` onwards belong to the next year's season.
+
+    :param time: The date or datetime to get the season of.
+    :return: The season year.
+    """
+    if time.month >= Configuration.LICENSE_RENEWAL_MONTH:
+        return time.year + 1
+    return time.year
+
+
+class GroupLicenseSeniorityCondition(db.Model, GroupConditionBase):
+    """Relationship indicating that group members must have joined the club
+    recently (or, if inverted, not recently).
+
+    The first season of an Extranet user is read from their license number,
+    whose digits 5 to 8 hold the season of their first license in the club
+    (members transferring from another club get a new number). Only Extranet
+    users can match this condition, whether it is inverted or not.
+    """
+
+    __tablename__ = "group_license_seniority_conditions"
+
+    max_seniority = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0,
+        info={"label": "Ancienneté maximale"},
+    )
+    """ Maximum number of seasons since the first club license of group members,
+    relative to the season of the event. 0 means members whose first license
+    is for the season of the event.
+
+    :type: int"""
+
+    def min_first_season(self, time: datetime) -> int:
+        """:param time: Reference time, usually the start of the event.
+        :return: the earliest first-license season of group members"""
+        return license_season(time) - self.max_seniority
+
+    def get_condition(self, time: datetime):
+        """Returns the SQLAlchemy expression corresponding to this condition.
+
+        Inversion is handled here rather than by the caller, so that
+        non-Extranet users never match either form of the condition.
+
+        :param time: Reference time, usually the start of the event.
+        :returns: the SQLAlchemy expression
+        """
+        # Comparing 4-digit strings avoids casting, which may fail on
+        # non-numeric license numbers on some database engines.
+        first_season = func.substr(User.license, 5, 4)
+        min_season = f"{self.min_first_season(time):04d}"
+        if self.invert:
+            season_condition = first_season < min_season
+        else:
+            season_condition = first_season >= min_season
+        return and_(
+            User.type == UserType.Extranet,
+            func.length(User.license) == 12,
+            season_condition,
+        )
+
+    def clone(self) -> "GroupLicenseSeniorityCondition":
+        """:return: a deep copy of this object"""
+        return GroupLicenseSeniorityCondition(
+            max_seniority=self.max_seniority, invert=self.invert
+        )
+
+
 class UserGroup(db.Model):
     """Dynamically-defined set of users based on various conditions.
 
@@ -250,6 +324,7 @@ class UserGroup(db.Model):
      - Role: User must have a specific role, optionnaly for a given activity
      - Event: User must be registered or be a leader to a given event
      - Licence: Use must have a specific licence type
+     - Licence seniority: User must have joined the club at most N seasons ago
 
     Those conditions are multiplicative, i.e. the user must satisfy all conditions ("and").
     However, within each condition, allowed values are additive ("or")
@@ -310,6 +385,17 @@ class UserGroup(db.Model):
     """ List of license conditions associated with this group
 
     :type: list(:py:class:`collectives.models.user_group.GroupRoleCondition`)
+    """
+
+    license_seniority_conditions = db.relationship(
+        "GroupLicenseSeniorityCondition",
+        backref="group",
+        cascade="all, delete-orphan",
+        lazy="joined",
+    )
+    """ List of license seniority conditions associated with this group
+
+    :type: list(:py:class:`collectives.models.user_group.GroupLicenseSeniorityCondition`)
     """
 
     @property
@@ -440,6 +526,10 @@ class UserGroup(db.Model):
             if excluded_categories:
                 query = query.filter(User.license_category.not_in(excluded_categories))
 
+        for seniority_cond in self.license_seniority_conditions:
+            # Inversion is handled by the condition itself
+            query = query.filter(seniority_cond.get_condition(time))
+
         return query
 
     def clone(self) -> "UserGroup":
@@ -457,6 +547,9 @@ class UserGroup(db.Model):
         clone.license_conditions = [
             condition.clone() for condition in self.license_conditions
         ]
+        clone.license_seniority_conditions = [
+            condition.clone() for condition in self.license_seniority_conditions
+        ]
         return clone
 
     def has_conditions(self) -> bool:
@@ -466,4 +559,5 @@ class UserGroup(db.Model):
             or self.role_conditions
             or self.badge_conditions
             or self.license_conditions
+            or self.license_seniority_conditions
         )

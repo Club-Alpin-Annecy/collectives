@@ -667,6 +667,8 @@ def manage_event(event_id=None):
                 db.session.add(cond)
             for cond in event.user_group.license_conditions:
                 db.session.add(cond)
+            for cond in event.user_group.license_seniority_conditions:
+                db.session.add(cond)
         else:
             event.user_group = None
 

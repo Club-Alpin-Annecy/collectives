@@ -14,8 +14,8 @@ from wtforms import (
     SelectField,
     SelectMultipleField,
 )
+from wtforms.validators import NumberRange, ValidationError
 from wtforms.validators import Optional as OptionalValidator
-from wtforms.validators import ValidationError
 from wtforms_alchemy import ModelForm
 
 from collectives.forms.utils import coerce_optional
@@ -24,6 +24,7 @@ from collectives.models.user_group import (
     GroupBadgeCondition,
     GroupEventCondition,
     GroupLicenseCondition,
+    GroupLicenseSeniorityCondition,
     GroupRoleCondition,
     UserGroup,
 )
@@ -264,6 +265,21 @@ class UserGroupForm(ModelForm):
     license_conditions = SelectMultipleField("Types de licence")
     license_invert = SelectField("Négation", coerce=int, default=0)
 
+    license_seniority_mode = SelectField(
+        "Ancienneté de licence", coerce=coerce_optional(int), default=None
+    )
+    license_max_seniority = IntegerField(
+        "Ancienneté maximale",
+        validators=[OptionalValidator(), NumberRange(min=0)],
+        description="Nombre de saisons écoulées depuis la première licence "
+        "de l'adhérent au club, par rapport à la saison de l'événement "
+        "(une saison commence au renouvellement des licences). "
+        "Pour retenir tous les adhérents ayant rejoint le club au cours des "
+        "12 derniers mois, indiquez 1 ; indiquez 0 pour ne retenir que ceux "
+        "dont la première licence est celle de la saison de l'événement. "
+        "Seuls les comptes synchronisés avec l'extranet FFCAM sont concernés.",
+    )
+
     new_role_id = SelectField("Rôle", coerce=coerce_optional(RoleIds.coerce))
     new_role_activity_id = SelectField("Activité", coerce=coerce_optional(int))
 
@@ -286,6 +302,10 @@ class UserGroupForm(ModelForm):
             ]
             if user_group.license_conditions:
                 self.license_invert.data = int(user_group.license_conditions[0].invert)
+            if user_group.license_seniority_conditions:
+                seniority_cond = user_group.license_seniority_conditions[0]
+                self.license_max_seniority.data = seniority_cond.max_seniority
+                self.license_seniority_mode.data = int(seniority_cond.invert)
 
         self.license_conditions.choices = [
             (cat, f"{cat} — {descr}")
@@ -311,6 +331,47 @@ class UserGroupForm(ModelForm):
             (int(False), "Autoriser"),
             (int(True), "Refuser"),
         ]
+        self.license_seniority_mode.choices = [
+            ("", "Pas de restriction d'ancienneté"),
+            (int(False), "Autoriser uniquement"),
+            (int(True), "Refuser"),
+        ]
+
+    def validate_license_seniority_mode(self, field):
+        """WTForms validator that makes sure a maximum seniority is given
+        when a license seniority restriction is selected"""
+        if field.data is not None and self.license_max_seniority.data is None:
+            raise ValidationError(
+                "Indiquez l'ancienneté maximale de la restriction d'ancienneté."
+            )
+
+    def populate_obj(self, obj: UserGroup):
+        """Overloaded populate_obj, which also builds the license seniority
+        condition from the corresponding fields.
+
+        :param obj: The user group to populate.
+        """
+        super().populate_obj(obj)
+
+        mode = self.license_seniority_mode.data
+        if mode is None:
+            obj.license_seniority_conditions = []
+            return
+
+        max_seniority = self.license_max_seniority.data
+        invert = bool(mode)
+        if obj.license_seniority_conditions:
+            # Update the existing condition rather than recreating it
+            condition = obj.license_seniority_conditions[0]
+            condition.max_seniority = max_seniority
+            condition.invert = invert
+            del obj.license_seniority_conditions[1:]
+        else:
+            obj.license_seniority_conditions = [
+                GroupLicenseSeniorityCondition(
+                    max_seniority=max_seniority, invert=invert
+                )
+            ]
 
     def validate_license_conditions(self, field):
         """WTFForms validators that converts license_category input as a list of strings

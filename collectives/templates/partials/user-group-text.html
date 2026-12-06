@@ -212,6 +212,29 @@ ou
 {% endif %}
 
 
+{# License seniority conditions #}
+{% for seniority_condition in user_group.license_seniority_conditions %}
+
+{% if not first_condition %}
+, et
+{% else %}
+adhérents
+{% endif %}
+{% set first_condition = false %}
+
+{% if seniority_condition.invert %}
+ayant une ancienneté de licence de plus de
+{% else %}
+ayant une ancienneté de licence maximale de
+{% endif %}
+{{seniority_condition.max_seniority}} saison{% if seniority_condition.max_seniority > 1 %}s{% endif %}
+{% if not seniority_condition.invert and seniority_condition.max_seniority == 0 %}
+(nouveaux adhérents de la saison)
+{% endif %}
+
+{% endfor %}
+
+
 {% else %}
 pas de restrictions
 {% endif %}

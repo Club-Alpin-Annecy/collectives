@@ -697,3 +697,62 @@ def test_event_condition_title_is_escaped_in_script(leader_client, event, event2
     assert response.status_code == 200
     assert payload not in response.text
     assert "\\u003c/script\\u003e\\u003cscript\\u003ealert(1)" in response.text
+
+
+def test_event_license_seniority_restriction(event, leader_client):
+    """Test setting, displaying and removing a license seniority restriction."""
+    response = leader_client.get(f"/collectives/{event.id}/edit")
+    assert response.status_code == 200
+    assert "ancienneté maximale" in response.text.lower()
+    assert "indiquez 1" in response.text
+
+    data = utils.load_data_from_form(response.text, "form_edit_event")
+    data["user_group-license_max_seniority"] = "0"
+    data["user_group-license_seniority_mode"] = "0"
+    response = leader_client.post(
+        f"/collectives/{event.id}/edit", data=data, follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert "nouveaux adhérents de la saison" in response.text
+
+    db.session.refresh(event)
+    conditions = event.user_group.license_seniority_conditions
+    assert len(conditions) == 1
+    assert conditions[0].max_seniority == 0
+    assert not conditions[0].invert
+
+    # Editing updates the existing condition
+    data["user_group-license_max_seniority"] = "2"
+    data["user_group-license_seniority_mode"] = "1"
+    response = leader_client.post(
+        f"/collectives/{event.id}/edit", data=data, follow_redirects=True
+    )
+    assert response.status_code == 200
+    db.session.refresh(event)
+    conditions = event.user_group.license_seniority_conditions
+    assert len(conditions) == 1
+    assert conditions[0].max_seniority == 2
+    assert conditions[0].invert
+
+    # A negative seniority is refused
+    data["user_group-license_max_seniority"] = "-1"
+    response = leader_client.post(f"/collectives/{event.id}/edit", data=data)
+    db.session.refresh(event)
+    assert event.user_group.license_seniority_conditions[0].max_seniority == 2
+
+    # A restriction without seniority is refused
+    data["user_group-license_max_seniority"] = ""
+    response = leader_client.post(f"/collectives/{event.id}/edit", data=data)
+    assert "Indiquez l&#39;ancienneté maximale" in response.text
+    db.session.refresh(event)
+    assert event.user_group.license_seniority_conditions[0].max_seniority == 2
+
+    # Selecting "no restriction" removes it, whatever the seniority field holds
+    data["user_group-license_max_seniority"] = "2"
+    data["user_group-license_seniority_mode"] = ""
+    response = leader_client.post(
+        f"/collectives/{event.id}/edit", data=data, follow_redirects=True
+    )
+    assert response.status_code == 200
+    db.session.refresh(event)
+    assert event.user_group is None or not event.user_group.has_conditions()

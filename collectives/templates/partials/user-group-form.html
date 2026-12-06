@@ -52,6 +52,21 @@ Détenteurs du badge :
 {{user_group_form.license_invert}}
 {{user_group_form.license_conditions(class="choices")}}
 
+<h5 class="heading-5">Ancienneté de licence</h4>
+{% set seniority_details_id = user_group_form.prefix ~ "license-seniority-details" %}
+<div class="inline_field">
+{{user_group_form.license_seniority_mode(style="width:auto; margin:0 0.5em 0 0", data_details_target=seniority_details_id)}}
+<span id="{{seniority_details_id}}">
+les adhérents ayant une {{user_group_form.license_max_seniority.label(text=user_group_form.license_max_seniority.label.text | lower)}} de
+{{user_group_form.license_max_seniority(style="width:5em; margin:0 0.5em; display:inline-block", min=0, **{"aria-describedby": user_group_form.license_max_seniority.id ~ "-help"})}}
+saison(s)
+</span>
+</div>
+<div class="label-help" id="{{user_group_form.license_max_seniority.id}}-help">{{user_group_form.license_max_seniority.description}}</div>
+{% for error in user_group_form.license_seniority_mode.errors + user_group_form.license_max_seniority.errors %}
+<div class="flash flash-error"><strong>Erreur :</strong> {{error}}</div>
+{% endfor %}
+
 <script>
 
 document.addEventListener('DOMContentLoaded', ()=> {
@@ -63,6 +78,17 @@ document.addEventListener('DOMContentLoaded', ()=> {
             placeholderValue:"Types de licence"
         });
     }
+
+    const seniorityModeSelect = document.getElementById("{{user_group_form.license_seniority_mode.id}}");
+    const seniorityDetails = document.getElementById(seniorityModeSelect.dataset.detailsTarget);
+    const seniorityHelp = document.getElementById("{{user_group_form.license_max_seniority.id}}-help");
+    const updateSeniorityDetails = () => {
+        const display = seniorityModeSelect.value === "" ? "none" : "";
+        seniorityDetails.style.display = display;
+        seniorityHelp.style.display = display;
+    };
+    seniorityModeSelect.addEventListener("change", updateSeniorityDetails);
+    updateSeniorityDetails();
 
     current_event_conditions = {{ user_group_form.event_conditions_as_json()  | safe}};
     var eventConditionsTable = setupEventConditionsEditor("{{user_group_form.event_conditions.id}}", current_event_conditions);
