@@ -146,12 +146,28 @@ window.addEventListener('load', function(e) {
  *
  * Listens to the paginator clicks rather than to Tabulator's pageLoaded, which
  * also fires on the initial load and on every filter or sort change.
+ *
+ * Tabulator empties the table while it loads the new page. The height of the
+ * table is held until the new rows are there: otherwise the page gets shorter
+ * for an instant and the browser moves the scroll position itself, which
+ * cancels the smooth scroll or sends it to another table of the page.
  */
 var bindScrollToTopOnPageChange = function bindScrollToTopOnPageChange(table, targetElement) {
-    table.element.addEventListener('click', function (e) {
+    var tableElement = table.element;
+    new MutationObserver(function (mutations) {
+        var rowsAdded = mutations.some(function (mutation) {
+            return mutation.addedNodes.length > 0;
+        });
+        if (rowsAdded) {
+            tableElement.style.minHeight = '';
+        }
+    }).observe(tableElement.querySelector('.tabulator-table'), { childList: true });
+
+    tableElement.addEventListener('click', function (e) {
         if (!e.target.closest('.tabulator-page')) {
             return;
         }
+        tableElement.style.minHeight = tableElement.offsetHeight + 'px';
         if (targetElement) {
             targetElement.scrollIntoView({ behavior: 'smooth' });
         } else {
