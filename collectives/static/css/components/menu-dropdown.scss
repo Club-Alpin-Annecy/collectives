@@ -20,6 +20,10 @@
         box-shadow: $box-shadow-default;
         display: flex;
         flex-direction: column;
+        // The menu hangs from the sticky header: scroll it when it is taller than the screen
+        max-height: calc(100vh - #{$main-navigation-height});
+        max-height: calc(100dvh - #{$main-navigation-height});
+        overflow-y: auto;
 
         display: none;
         ul {
