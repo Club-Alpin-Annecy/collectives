@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Iterable, NamedTuple
 
+from jinja2.utils import htmlsafe_json_dumps
+from markupsafe import Markup
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import validates
 from sqlalchemy.sql import func
@@ -34,6 +36,29 @@ class BadgeLevelDescriptor:
 
     accepts_activity: bool = True
     """Whether this level accepts being associated with an activity"""
+
+    superseded_levels: tuple[int, ...] = ()
+    """For skills only: levels of the skills transitively superseded by this
+    one. Used to hide superseded skills in registration icons."""
+
+    def tag(self) -> str | None:
+        """Returns the short tag to show next to the level name.
+
+        :return: the abbreviation, or None if the name already contains it
+        """
+        if self.abbrev in self.name:
+            return None
+        return self.abbrev
+
+    def tagged_name(self) -> str:
+        """Returns the level name, prefixed with its short tag when the name
+        does not already contain it, so that it can be matched with the tags
+        shown on registration icons.
+
+        :return: tagged name of the level
+        """
+        tag = self.tag()
+        return f"{tag} {self.name}" if tag else self.name
 
     def is_compatible_with_activity(self, activity_id: int | None) -> bool:
         """Check if this level is compatible with the given activity.
@@ -193,7 +218,7 @@ class BadgeIds(ChoiceEnum):
         badge_ids: Iterable["BadgeIds"] | None = None,
         activity_ids: list[int] | None = None,
         include_deprecated: bool = False,
-    ) -> str:
+    ) -> Markup:
         """Class method to return levels as js dict
 
         :return: levels as js Dictionnary
@@ -214,9 +239,14 @@ class BadgeIds(ChoiceEnum):
                 include_deprecated=include_deprecated,
                 include_defaults=False,
             )
-            return {key: level.__dict__ for key, level in levels.items()}
+            return {
+                key: {**level.__dict__, "tagged_name": level.tagged_name()}
+                for key, level in levels.items()
+            }
 
-        return json.dumps(
+        # The result is inserted inside <script> tags: escape HTML-sensitive
+        # characters so that a level name cannot close the tag
+        return htmlsafe_json_dumps(
             {
                 badge: {
                     activity: get_level_dict(badge, activity_id=activity)
@@ -224,8 +254,30 @@ class BadgeIds(ChoiceEnum):
                 }
                 for badge in badge_ids
             },
+            dumps=json.dumps,
             ensure_ascii=False,
         )
+
+
+badge_custom_level_supersedes = db.Table(
+    "badge_custom_level_supersedes",
+    db.Column(
+        "superior_id",
+        db.Integer,
+        db.ForeignKey("badge_custom_levels.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    db.Column(
+        "inferior_id",
+        db.Integer,
+        db.ForeignKey("badge_custom_levels.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+"""Association table defining a partial order between custom skills:
+the skill ``superior_id`` supersedes the skill ``inferior_id``.
+For display purposes only: having a skill does not imply having the
+skills it supersedes."""
 
 
 class BadgeCustomLevel(db.Model):
@@ -303,9 +355,62 @@ class BadgeCustomLevel(db.Model):
     )
     """ Whether this custom level is deprecated."""
 
+    supersedes = db.relationship(
+        "BadgeCustomLevel",
+        secondary=badge_custom_level_supersedes,
+        primaryjoin=lambda: (
+            BadgeCustomLevel.id == badge_custom_level_supersedes.c.superior_id
+        ),
+        secondaryjoin=lambda: (
+            BadgeCustomLevel.id == badge_custom_level_supersedes.c.inferior_id
+        ),
+        # Only needed when editing a skill: do not load it eagerly
+        backref="superseded_by",
+        # Eagerly loaded as it is walked when computing level descriptors
+        lazy="selectin",
+    )
+    """ Custom levels directly superseded by this one (display purposes only).
+
+    :type: list[:py:class:`BadgeCustomLevel`]"""
+
     __table_args__ = (
         UniqueConstraint(level, badge_id, activity_id, name="_custom_level_uc"),
     )
+
+    @staticmethod
+    def may_supersede(
+        superior_activity_id: int | None, inferior_activity_id: int | None
+    ) -> bool:
+        """Whether a skill of an activity may supersede a skill of another one.
+
+        A skill may not supersede a skill specific to a different activity.
+        Skills not linked to any activity may supersede, or be superseded by,
+        any skill.
+
+        :param superior_activity_id: activity of the superior skill, or None
+        :param inferior_activity_id: activity of the inferior skill, or None
+        :return: True if the relation is allowed
+        """
+        return (
+            superior_activity_id is None
+            or inferior_activity_id is None
+            or superior_activity_id == inferior_activity_id
+        )
+
+    def all_superseded(self) -> set["BadgeCustomLevel"]:
+        """Returns all levels transitively superseded by this one.
+
+        :return: set of levels, not including this one
+        """
+        result = set()
+        stack = list(self.supersedes)
+        while stack:
+            level = stack.pop()
+            if level is self or level in result:
+                continue
+            result.add(level)
+            stack.extend(level.supersedes)
+        return result
 
     @property
     def descriptor(self) -> BadgeLevelDescriptor:
@@ -316,6 +421,9 @@ class BadgeCustomLevel(db.Model):
             self.activity_id,
             self.default_validity,
             accepts_activity=self.activity_id is not None,
+            superseded_levels=tuple(
+                sorted(level.level for level in self.all_superseded())
+            ),
         )
 
     @classmethod
@@ -479,6 +587,16 @@ class Badge(db.Model):
         if with_activity and self.activity_type is not None:
             name += f" - {self.activity_name}"
         return name
+
+    def level_tag(self) -> str | None:
+        """Returns the short tag to show next to the level name, if any.
+
+        :return: the tag, or None if the level name already contains it
+        """
+        level_desc = self.badge_id.level(self.level, activity_id=self.activity_id)
+        if level_desc is None:
+            return None
+        return level_desc.tag()
 
     @property
     def activity_name(self):

@@ -118,9 +118,16 @@ class EventRegistrationMixin:
         taken_count = sum(
             1 for registration in self.registrations if registration.is_holding_slot()
         )
+        return taken_count + self.num_leader_slots()
+
+    def num_leader_slots(self) -> int:
+        """Return the number of slots taken by the leaders of the event
+
+        :return: the number of leaders if they are included in the counts, else 0
+        """
         if self.include_leaders_in_counts:
-            taken_count += len(self.leaders)
-        return taken_count
+            return len(self.leaders)
+        return 0
 
     def num_pending_registrations(self) -> int:
         """Return the number of pending registrations
@@ -217,6 +224,21 @@ class EventRegistrationMixin:
             for registration in self.registrations
             if registration.user_id == user.id and registration.status in statuses
         )
+
+    def can_see_whatsapp_link(self, user: "collectives.models.user.User") -> bool:
+        """Check if a user may see the invite link of the event WhatsApp group.
+
+        The link is reserved to the people who can edit the event and to the
+        participants whose registration is valid (active or present).
+
+        :param user: User which will be tested.
+        :return: True if the event has a link and the user may see it.
+        """
+        if not self.whatsapp_invite_link or not user.is_active:
+            return False
+        if self.has_edit_rights(user):
+            return True
+        return self.is_registered_with_status(user, RegistrationStatus.valid_status())
 
     def is_rejected(self, user: "collectives.models.user.User") -> bool:
         """Check if a user is rejected on this event.

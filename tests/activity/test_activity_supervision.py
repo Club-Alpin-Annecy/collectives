@@ -2,7 +2,7 @@
 
 from collectives.models import db
 from collectives.models.activity_type import ActivityKind, ActivityType
-from collectives.models.badge import BadgeCustomLevel
+from collectives.models.badge import BadgeCustomLevel, BadgeIds
 
 
 def test_index(supervisor_client):
@@ -32,12 +32,13 @@ def test_leader_list(supervisor_client):
     assert response.status_code == 200
 
 
-def test_leader_export(supervisor_client):
-    """Test export of leader of one activity.
+def test_leader_export(supervisor_client, supervisor_user):
+    """Test export of leader of one supervised activity.
 
     See :py:func:`collectives.routes.activity_supervision.export_role`
     """
-    data = {"activity_id": "1"}
+    activity = supervisor_user.get_supervised_activities()[0]
+    data = {"activity_id": str(activity.id)}
     response = supervisor_client.post("/activity_supervision/roles/export/", data=data)
     assert response.status_code == 200
 
@@ -111,6 +112,41 @@ def test_add_service(admin_client):
     assert activity.short == f"test-service-{activity.id}"
 
 
+def test_add_initiative(admin_client):
+    """Test adding a new initiative, listed apart from activities and services"""
+    form_data = {
+        "kind": ActivityKind.Initiative.value,
+        "name": "Refuge du Parmelan",
+        "trigram": "RPA",
+    }
+    response = admin_client.post(
+        "/activity_supervision/configuration/add",
+        data=form_data,
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "Activité Refuge du Parmelan modifiée avec succès." in response.text
+
+    activity = ActivityType.query.filter_by(trigram="RPA").first()
+    assert activity.kind == ActivityKind.Initiative
+    assert activity.icon == "benevolat"
+
+    response = admin_client.get("/activity_supervision/configuration")
+    initiatives = response.text.split("Initiatives")[1].split("Services")[0]
+    assert "Refuge du Parmelan" in initiatives
+
+
+def test_cannot_add_regular_activity(admin_client):
+    """Regular activities are defined in configuration, not created from the UI"""
+    form_data = {
+        "kind": ActivityKind.Regular.value,
+        "name": "Nouveau sport",
+        "trigram": "NSP",
+    }
+    admin_client.post("/activity_supervision/configuration/add", data=form_data)
+    assert ActivityType.query.filter_by(trigram="NSP").first() is None
+
+
 def test_manage_custom_skills(supervisor_client):
     """Test access to custom skill management page"""
     response = supervisor_client.get("/activity_supervision/custom_skills")
@@ -153,3 +189,87 @@ def test_manage_custom_skills(supervisor_client):
     assert updated_skill.name == "Updated Test Skill"
     assert updated_skill.abbrev == "UTS"
     assert updated_skill.default_validity == 12
+
+
+def test_custom_skills_supersedes(supervisor_client):
+    """Test setting the "supersedes" relation between custom skills"""
+
+    def add_skill(name: str, supersedes: list[int] | None = None, skill_id=None):
+        data = {
+            "name": name,
+            "abbrev": name[:3],
+            "activity_id": "",
+            "default_validity": "0",
+            "supersedes_ids": supersedes or [],
+        }
+        url = "/activity_supervision/custom_skills"
+        if skill_id is not None:
+            url = f"/activity_supervision/custom_skill/{skill_id}"
+        return supervisor_client.post(url, data=data, follow_redirects=True)
+
+    add_skill("Initiateur")
+    initiateur = BadgeCustomLevel.query.filter_by(name="Initiateur").first()
+    add_skill("Moniteur", [initiateur.id])
+    moniteur = BadgeCustomLevel.query.filter_by(name="Moniteur").first()
+
+    assert moniteur.supersedes == [initiateur]
+    assert "Supérieure à : Initiateur" in add_skill("Guide").text
+
+    # Cycles are refused
+    response = add_skill("Initiateur", [moniteur.id], skill_id=initiateur.id)
+    assert "est déjà supérieure" in response.text
+    db.session.refresh(initiateur)
+    assert initiateur.supersedes == []
+
+    # The relation can be removed
+    add_skill("Moniteur", [], skill_id=moniteur.id)
+    db.session.refresh(moniteur)
+    assert moniteur.supersedes == []
+
+
+def test_custom_skills_supersedes_other_activity(supervisor_client):
+    """A skill may not supersede a skill specific to another activity"""
+    alpinisme = ActivityType.query.filter_by(name="Alpinisme").first()
+    escalade = ActivityType.query.filter_by(name="Escalade").first()
+    other = BadgeCustomLevel(
+        badge_id=BadgeIds.Skill,
+        level=100,
+        name="Initiateur escalade",
+        abbrev="IE",
+        activity_id=escalade.id,
+    )
+    db.session.add(other)
+    db.session.commit()
+
+    data = {
+        "name": "Moniteur alpinisme",
+        "abbrev": "MA",
+        "activity_id": alpinisme.id,
+        "default_validity": "0",
+        "supersedes_ids": [other.id],
+    }
+    response = supervisor_client.post(
+        "/activity_supervision/custom_skills", data=data, follow_redirects=True
+    )
+    assert "spécifique à une autre activité" in response.text
+    assert BadgeCustomLevel.query.filter_by(name="Moniteur alpinisme").first() is None
+
+    # Allowed for a skill not linked to an activity
+    data["activity_id"] = ""
+    data["name"] = "Guide"
+    supervisor_client.post(
+        "/activity_supervision/custom_skills", data=data, follow_redirects=True
+    )
+    guide = BadgeCustomLevel.query.filter_by(name="Guide").first()
+    assert guide.supersedes == [other]
+
+    # ...but then the guide skill cannot be moved to another activity
+    data["activity_id"] = alpinisme.id
+    response = supervisor_client.post(
+        f"/activity_supervision/custom_skill/{guide.id}",
+        data=data,
+        follow_redirects=True,
+    )
+    assert "spécifique à une autre activité" in response.text
+    db.session.refresh(guide)
+    assert guide.activity_id is None

@@ -8,6 +8,8 @@ from datetime import date
 
 from flask import (
     Blueprint,
+    abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -36,7 +38,15 @@ from collectives.models import (
 )
 from collectives.models.auth import ConfirmationToken
 from collectives.models.badge import BadgeIds
-from collectives.utils import badges, export, extranet, time
+from collectives.utils import (
+    badge_import,
+    badges,
+    export,
+    extranet,
+    loxya,
+    loxya_sync,
+    time,
+)
 from collectives.utils.access import confidentiality_agreement, user_is, valid_user
 from collectives.utils.misc import sanitize_file_name
 
@@ -69,24 +79,38 @@ def before_request():
 def administration():
     """Route for administration home page."""
     # Create the filter list
-    filters = {"": ""}
-    filters["tnone"] = "Role General"
+    filters = [{"value": "", "label": ""}]
+    filters.append({"value": "tnone", "label": "Role General"})
     for role in RoleIds:
-        filters[f"r{int(role)}"] = f"Role {role.display_name()}"
+        filters.append(
+            {"value": f"r{int(role)}", "label": f"Role {role.display_name()}"}
+        )
     for activity in ActivityType.get_all_types():
-        filters[f"t{activity.id}"] = f"{activity.name} (Tous)"
+        filters.append({"value": f"t{activity.id}", "label": f"{activity.name} (Tous)"})
         for role in RoleIds.all_activity_leader_roles():
-            filter_id = f"t{activity.id}-r{int(role)}"
-            filters[filter_id] = f"- {activity.name} ({role.display_name()})"
+            filters.append(
+                {
+                    "value": f"t{activity.id}-r{int(role)}",
+                    "label": f"- {activity.name} ({role.display_name()})",
+                }
+            )
 
-    filters_badge = {"": ""}
+    filters_badge = [{"value": "", "label": ""}]
     for badge in BadgeIds:
-        filters_badge[f"b{int(badge)}"] = f"Badge {badge.display_name()}"
+        filters_badge.append(
+            {"value": f"b{int(badge)}", "label": f"Badge {badge.display_name()}"}
+        )
     for activity in ActivityType.get_all_types():
-        filters_badge[f"t{activity.id}"] = f"{activity.name} (Tous)"
+        filters_badge.append(
+            {"value": f"t{activity.id}", "label": f"{activity.name} (Tous)"}
+        )
         for badge in BadgeIds:
-            filter_id = f"t{activity.id}-b{int(badge)}"
-            filters_badge[filter_id] = f"- {activity.name} ({badge.display_name()})"
+            filters_badge.append(
+                {
+                    "value": f"t{activity.id}-b{int(badge)}",
+                    "label": f"- {activity.name} ({badge.display_name()})",
+                }
+            )
 
     count = {}
     count["total"] = User.query.count()
@@ -97,6 +121,7 @@ def administration():
         filters=filters,
         filters_badge=filters_badge,
         count=count,
+        loxya_enabled=loxya.feature_enabled(),
     )
 
 
@@ -153,6 +178,57 @@ def manage_user(user_id=None):
     db.session.add(user)
     db.session.commit()
 
+    return redirect(url_for("administration.administration"))
+
+
+@blueprint.route("/user/<user_id>/loxya/sync", methods=["POST"])
+@user_is("is_admin")
+def sync_user_with_loxya(user_id):
+    """Route to synchronize a single user with Loxya, on demand.
+
+    In manual mode, this is how the first members are enrolled; afterwards, it
+    replays the synchronization without waiting for the nightly run.
+    Answers 404 on deployments that do not enable Loxya.
+
+    :param user_id: ID of the user to synchronize
+    """
+    if not loxya.feature_enabled():
+        abort(404)
+
+    user = db.session.get(User, user_id)
+    if user is None:
+        flash("Utilisateur inconnu", "error")
+        return redirect(url_for("administration.administration"))
+
+    if loxya_sync.current_mode() is loxya_sync.SyncMode.Off:
+        flash(
+            "La synchronisation Loxya est éteinte : activez LOXYA_SYNC_ACTIVE "
+            "dans la configuration (dossier Loxya)",
+            "warning",
+        )
+        return redirect(url_for("administration.administration"))
+
+    try:
+        action = loxya_sync.sync_user(user, allow_create=True)
+    except loxya_sync.SyncInProgress:
+        flash("Une synchronisation Loxya est en cours : réessayez plus tard", "warning")
+        return redirect(url_for("administration.administration"))
+    # pylint: disable=broad-except
+    except Exception as err:
+        current_app.logger.error(f"Loxya: manual sync failed for user {user.id}: {err}")
+        flash(f"Échec de la synchronisation Loxya : {err}", "error")
+        return redirect(url_for("administration.administration"))
+
+    if action is not None:
+        flash(f"{user.full_name()} : {action.display_name()} sur Loxya", "success")
+    elif user.loxya_beneficiary_id is None:
+        flash(
+            f"{user.full_name()} n'est pas synchronisé : seuls les adhérents FFCAM "
+            "dont la licence est valide le sont",
+            "warning",
+        )
+    else:
+        flash(f"{user.full_name()} était déjà à jour sur Loxya", "success")
     return redirect(url_for("administration.administration"))
 
 
@@ -540,6 +616,12 @@ def generate_token():
         )
         return redirect(url_for(".administration"))
     user = existing_users[0] if existing_users else None
+    if user is not None and not current_user.can_manage_account_of(user):
+        flash(
+            "Seul un administrateur peut générer un jeton pour ce compte",
+            "error",
+        )
+        return redirect(url_for(".administration"))
 
     # If the 'confirm' flag has been checked, create the token
     token_link = None
@@ -603,8 +685,18 @@ def export_badge():
 def add_badge():
     """Route for an admin to add or renew a Badge to a user" """
 
-    badges.add_badge()
-    return redirect(url_for(".badges_list"))
+    response = badges.add_badge(
+        back_endpoint="administration.badges_list",
+        extends="administration/index.html",
+    )
+    return response or redirect(url_for(".badges_list"))
+
+
+@blueprint.route("/badges/import", methods=["POST"])
+def confirm_badge_import():
+    """Route to import the badges of a file, once the badge of each group of
+    lines is chosen (see :py:mod:`collectives.utils.badge_import`)."""
+    return badge_import.confirm_import()
 
 
 @blueprint.route("/badges/delete/<badge_id>", methods=["POST"])

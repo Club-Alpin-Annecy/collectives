@@ -27,7 +27,7 @@ export default {
       :href="event.view_uri"
     >
       <div class="section collectives-list--item--photo">
-        <img :src="event.photo_uri" />
+        <img :src="event.photo_uri" :alt="'Photo de ' + event.title" />
       </div>
       <div class="section collectives-list--item--details">
 
@@ -74,7 +74,7 @@ export default {
           >
             <img
               v-for="type in event.activity_types"
-              :src="'/static/caf/icon/' + (type.kind=='Regular'?type.short:'benevolat') + '.svg'"
+              :src="'/static/caf/icon/' + type.icon + '.svg'"
               :alt="type.name"
               :title="type.name"
             />
@@ -107,7 +107,7 @@ export default {
             >
               <img
                 width="30px"
-                :src="'/static/caf/icon/' + type.short + '.svg'"
+                :src="'/static/caf/icon/' + type.icon + '.svg'"
                 :alt="type.short"
                 :title="type.short" 
               />
@@ -119,6 +119,7 @@ export default {
                 :src="'/static/caf/icon/' + event.event_type.short + '.svg'"
                 width="30px"
                 :title="event.event_type.name"
+                :alt="event.event_type.name"
               />
               <span>{{event.event_type.name}}</span>
             </span>
@@ -129,6 +130,7 @@ export default {
                     :src="'/static/caf/icon/' + tag.short + '.svg'"
                     width="30px"
                     :title="tag.name"
+                    :alt="tag.name"
                 />
                 <span>{{ tag.name }}</span>
             </span>

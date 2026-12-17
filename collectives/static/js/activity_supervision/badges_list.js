@@ -22,7 +22,8 @@ function levelFormatter(badgeLevels) {
 
             for (const activityId of [cell.getData().activity_type?.id, null]) {
                 if (activityId in thisBadgeLevels && level in thisBadgeLevels[activityId]) {
-                    return thisBadgeLevels[activityId][level].name;
+                    // Level names are user-defined: insert them as text, not HTML
+                    return document.createTextNode(thisBadgeLevels[activityId][level].tagged_name);
                 }
             }
         }
@@ -77,6 +78,7 @@ function loadBadgesTable(ajaxUrl, ajaxParams, csrfToken, showType, showLevel, sh
             paginationDataSent: {"page": "page", "size": "size"},
             paginationDataReceived: {"last_page": "last_page", "data": "data"},
         });
+    bindScrollToTopOnPageChange(table);
 }
 
 function makeOptions(dict) {

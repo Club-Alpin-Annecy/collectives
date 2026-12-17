@@ -28,9 +28,11 @@ dependencies = [
     "flask-marshmallow",
     "cmarkgfm",
     "pymysql",
+    "requests",
     "dkimpy",
     "email_validator",
     "openpyxl",
+    "defusedxml",
     "babel",
     "python-dateutil",
     "phonenumbers",
@@ -75,7 +77,7 @@ include = ["/collectives"]
 
 
 [tool.ruff]
-include = ["pyproject.toml", "collectives/**/*.py", "tests/**/*.py"]
+include = ["pyproject.toml", "collectives/**/*.py", "tests/**/*.py", ".github/review/**/*.py"]
 
 [tool.ruff.lint]
 select = [
@@ -89,6 +91,7 @@ select = [
     "PLE", # pylint error
     "PLW", # pylint warning
     "RUF", # ruff-specific rules
+    "S113", # requests without timeout
 ]
 ignore = [
     "F401",

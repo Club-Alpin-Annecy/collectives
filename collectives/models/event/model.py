@@ -7,6 +7,7 @@ from wtforms.validators import InputRequired
 from collectives.models.event.enum import EventStatus, EventVisibility
 from collectives.models.globals import db
 from collectives.utils.misc import truncate
+from collectives.utils.whatsapp import normalize_whatsapp_invite_link
 
 # Reponsables d'une collective (avec droits de modifs sur ladite collective,
 #  pas comptés dans le nombre de place
@@ -68,7 +69,7 @@ class EventModelMixin:
 
     :type: :py:class:`datetime.datetime`"""
 
-    end = db.Column(db.DateTime, nullable=False)
+    end = db.Column(db.DateTime, nullable=False, index=True)
     """End of event.
 
     :type: :py:class:`datetime.datetime`"""
@@ -89,7 +90,9 @@ class EventModelMixin:
         default="0",
         info={"min": 0, "validators": InputRequired()},
     )
-    """Maximum number of user that can self-register to this event.
+    """Number of taken slots above which users can no longer self-register.
+
+    All taken slots count, including the registrations made by a leader.
 
     :type: int"""
 
@@ -155,6 +158,11 @@ class EventModelMixin:
 
     :type: bool"""
 
+    whatsapp_invite_link = db.Column(db.String(255), nullable=True)
+    """Invite link of the WhatsApp group of this event, only shown to participants.
+
+    :type: string"""
+
     # Non DB attributes
     @property
     def activity_type_names(self):
@@ -187,7 +195,12 @@ class EventModelMixin:
         :py:class:`collectives.models.event_type.EventType`)
 
         :type: int"""
-        return db.Column(db.Integer, db.ForeignKey("event_types.id"), default=1)
+        return db.Column(
+            db.Integer,
+            db.ForeignKey("event_types.id"),
+            nullable=False,
+            default=1,
+        )
 
     @declared_attr
     def _deprecated_parent_event_id(self):
@@ -336,6 +349,18 @@ class EventModelMixin:
         """
         max_len = getattr(self.__class__, key).prop.columns[0].type.length
         return truncate(value, max_len)
+
+    @validates("whatsapp_invite_link")
+    def validate_whatsapp_invite_link(self, key, value):  # pylint: disable=unused-argument
+        """Only stores canonical WhatsApp group invite links.
+
+        :param string key: name of field to validate
+        :param string value: tentative value
+        :return: The canonical link, or None if the value is empty.
+        :rtype: string
+        :raises ValueError: If the value is not a WhatsApp group invite link.
+        """
+        return normalize_whatsapp_invite_link(value)
 
     @property
     def tags(self):
