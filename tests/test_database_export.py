@@ -75,15 +75,15 @@ def test_export_creates_zip(stats_env):
     )
 
 
-def test_export_includes_all_event_statuses(stats_env, draft_event, cancelled_event):
-    """Unlike statistics, the export includes draft and cancelled events."""
+def test_export_includes_all_non_cancelled_event_statuses(stats_env, draft_event, cancelled_event):
+    """Export includes draft/confirmed but excludes cancelled events."""
     export = DatabaseExportService(year=_current_year()).export()
     with zipfile.ZipFile(export.stream) as archive:
         leaders = _read_csv(archive, DBEXPORT_LEADERS_CSV)
 
     titles = {row[str(DBEXPORT_LEADER_COLUMNS[6])] for row in leaders}
     assert draft_event.title in titles
-    assert cancelled_event.title in titles
+    assert cancelled_event.title not in titles
 
 
 def test_export_respects_activity_filter(stats_env):

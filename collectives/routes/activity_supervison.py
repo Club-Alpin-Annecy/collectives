@@ -288,7 +288,8 @@ def activity_supervision():
 
 
 @blueprint.route("/database_export", methods=["GET", "POST"])
-@user_is("can_manage_all_activities", api=True)
+@valid_user(True)
+@user_is("can_manage_all_activities", True)
 def database_export():
     """Export the raw database as a zip of csv files (activity managers only).
 
@@ -310,9 +311,8 @@ def database_export():
 
         export_result = export.DatabaseExportService(**kwargs).export()
         current_app.logger.info(
-            "Database export by admin %s (%s): %s",
+            "Database export by user %s: %s",
             current_user.id,
-            current_user.full_name(),
             export_result.row_counts,
         )
         return send_file(

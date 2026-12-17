@@ -231,13 +231,13 @@ def _csv_value(value):
 DBEXPORT_REGISTRATION_COLUMNS: Tuple[str, ...] = (
     "ID inscription",
     "ID événement",
-    "Etat inscription",
-    "registration_level",
+    "Etat d'inscription",
+    "Niveau d'inscription",
     "Auto-inscription",
     "Date d'inscription",
     "ID participant",
     "Participant",
-    "Category de license",
+    "Catégorie de licence",
     "Type d'utilisateur",
     "Genre",
     "Titre",
@@ -260,7 +260,7 @@ DBEXPORT_LEADER_COLUMNS: Tuple[str, ...] = (
     "ID événement",
     "ID encadrant",
     "Encadrant",
-    "Catégorie de license",
+    "Catégorie de licence",
     "Type d'utilisateur",
     "Genre",
     "Titre",
@@ -344,14 +344,16 @@ class DatabaseExportService:
         self.end = None
         if year is not None:
             self.start = datetime(int(year), 9, 1, 0, 0, 0)
-            self.end = datetime(int(year) + 1, 8, 30, 23, 59)
+            self.end = datetime(int(year) + 1, 8, 31, 23, 59)
 
     def _event_conditions(self) -> List:
         """Builds the conditions restricting the exported events.
 
         :return: The list of SQLAlchemy conditions.
         """
-        conditions = []
+        from collectives.models.event.enum import EventStatus
+
+        conditions = [Event.status != EventStatus.Cancelled]
         if self.start is not None:
             conditions.append(Event.start >= self.start)
         if self.end is not None:
