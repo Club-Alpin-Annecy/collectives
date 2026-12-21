@@ -164,6 +164,7 @@ export interface EventPageProps {
   cardState: RegistrationCardState;
   csrfToken: string;
   selfRegisterUrl: string;
+  paymentChoicesUrl: string;
   selfUnregisterUrl: string;
   forceSyncUrl: string;
   paymentsTermsUrl: string;

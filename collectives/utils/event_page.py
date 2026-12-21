@@ -44,7 +44,7 @@ def _serialize_person(
     }
 
 
-def _serialize_payment_choice_form(
+def serialize_payment_choice_form(
     event: Event, form, is_leader: bool, is_finalizing: bool
 ) -> dict | None:
     """Serialize PaymentItemChoiceForm so the React modal posts to the exact existing route."""
@@ -278,7 +278,7 @@ def build_event_page_props(
         if 0 < seconds_before_opening < COUNTDOWN_MAX_SECONDS:
             countdown_seconds = seconds_before_opening
             # The page is not reloaded at opening: the island switches to the
-            # state computed here, which also drives the registration modal.
+            # state computed here.
             card_state_at_opening = event.registration_card_state(
                 current_user, event.registration_open_time
             )
@@ -303,11 +303,10 @@ def build_event_page_props(
 
     terms_file = event.event_type.get_terms_file()
     payment_choice_form = None
-    if (card_state_at_opening or card_state) in (
-        RegistrationCardState.Open,
-        RegistrationCardState.PaymentToChoose,
-    ):
-        payment_choice_form = _serialize_payment_choice_form(
+    if card_state == RegistrationCardState.PaymentToChoose:
+        # Other states get their prices when the registration modal opens, see
+        # collectives.api.event.event_payment_choices
+        payment_choice_form = serialize_payment_choice_form(
             event,
             payment_item_choice_form,
             is_leader=False,
@@ -425,6 +424,7 @@ def build_event_page_props(
         "cardState": card_state.value,
         "csrfToken": generate_csrf(),
         "selfRegisterUrl": url_for("event.self_register", event_id=event.id),
+        "paymentChoicesUrl": url_for("api.event_payment_choices", event_id=event.id),
         "selfUnregisterUrl": url_for("event.self_unregister", event_id=event.id),
         "forceSyncUrl": url_for("profile.force_user_sync"),
         "paymentsTermsUrl": url_for(

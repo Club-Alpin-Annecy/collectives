@@ -1,9 +1,9 @@
 import { buildGoogleCalendarUrl, buildIcsContent } from "@/islands/EventPage/AddToCalendarMenu";
 import EventPageIsland from "@/islands/EventPage/EventPageIsland";
-import type { EventPageProps } from "@/types/eventPage";
+import type { EventPagePaymentChoiceForm, EventPageProps } from "@/types/eventPage";
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const baseIcons = {
   back: "/static/img/icon/ionicon/ios-arrow-back.svg",
@@ -103,6 +103,7 @@ function makeProps(overrides: Partial<EventPageProps> = {}): EventPageProps {
     cardState: "open",
     csrfToken: "csrf-test-token",
     selfRegisterUrl: "/collectives/1/self_register",
+    paymentChoicesUrl: "/api/event/1/payment-choices/",
     selfUnregisterUrl: "/collectives/1/self_unregister",
     forceSyncUrl: "/profile/force_sync",
     paymentsTermsUrl: "/static/cgv.pdf",
@@ -123,43 +124,55 @@ function makeProps(overrides: Partial<EventPageProps> = {}): EventPageProps {
     upcomingPriceChoices: [],
     countdownSeconds: null,
     cardStateAtOpening: null,
-    paymentChoiceForm: {
-      actionUrl: "/collectives/1/self_register",
-      isLeader: false,
-      isFinalizing: false,
-      label: "Tarif",
-      options: [
-        {
-          id: "item_price-0",
-          name: "item_price",
-          value: "10",
-          label: "Adhérent 25 €",
-          checked: true,
-        },
-        {
-          id: "item_price-1",
-          name: "item_price",
-          value: "11",
-          label: "Jeune 15 €",
-          checked: false,
-        },
-      ],
-      acceptTermsName: "accept_payment_terms",
-      acceptTermsHidden: false,
-      acceptTermsChecked: false,
-      acceptGuideName: "accept_guide",
-      acceptGuideChecked: false,
-      submitName: "submit",
-      submitLabel: "S'inscrire et payer",
-      paymentsTermsUrl: "/static/cgv.pdf",
-      guideTermsUrl: "/static/guide.pdf",
-      guideTermsTitle: "Guide des collectives",
-    },
+    paymentChoiceForm: null,
     pendingPayments: [],
     icons: baseIcons,
     ...overrides,
   };
 }
+
+const PAYMENT_FORM: EventPagePaymentChoiceForm = {
+  actionUrl: "/collectives/1/self_register",
+  isLeader: false,
+  isFinalizing: false,
+  label: "Tarif",
+  options: [
+    {
+      id: "item_price-0",
+      name: "item_price",
+      value: "10",
+      label: "Adhérent 25 €",
+      checked: true,
+    },
+    {
+      id: "item_price-1",
+      name: "item_price",
+      value: "11",
+      label: "Jeune 15 €",
+      checked: false,
+    },
+  ],
+  acceptTermsName: "accept_payment_terms",
+  acceptTermsHidden: false,
+  acceptTermsChecked: false,
+  acceptGuideName: "accept_guide",
+  acceptGuideChecked: false,
+  submitName: "submit",
+  submitLabel: "S'inscrire et payer",
+  paymentsTermsUrl: "/static/cgv.pdf",
+  guideTermsUrl: "/static/guide.pdf",
+  guideTermsTitle: "Guide des collectives",
+};
+
+function mockPaymentChoices(form: EventPagePaymentChoiceForm | null = PAYMENT_FORM) {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ form }) });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("EventPageIsland", () => {
   it("renders title, description, prices, and open registration card", () => {
@@ -173,11 +186,17 @@ describe("EventPageIsland", () => {
     expect(screen.getByText("7 places disponibles en ligne")).toBeInTheDocument();
   });
 
-  it("opens the paid registration modal with payment options and closes on Escape", () => {
+  it("opens the paid registration modal, fetches the prices and closes on Escape", async () => {
+    const fetchMock = mockPaymentChoices();
     render(<EventPageIsland {...makeProps()} />);
+    expect(fetchMock).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getAllByRole("button", { name: "S'inscrire" })[0]);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByLabelText("Adhérent 25 €")).toBeInTheDocument();
+    expect(screen.getByText("Chargement des tarifs…")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Adhérent 25 €")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/event/1/payment-choices/");
     expect(screen.getByText(/conditions générales de vente/i)).toBeInTheDocument();
     expect(screen.getByText(/Guide des collectives/i)).toBeInTheDocument();
 
@@ -355,41 +374,23 @@ describe("EventPageIsland", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("renders payment option price schedule as a smaller subtitle", () => {
-    render(
-      <EventPageIsland
-        {...makeProps({
-          paymentChoiceForm: {
-            actionUrl: "/collectives/1/self_register",
-            isLeader: false,
-            isFinalizing: false,
-            label: "Choix du tarif",
-            options: [
-              {
-                id: "item_price-0",
-                name: "item_price",
-                value: "7",
-                label:
-                  "Pass séjour — Early bird : 220,00 € (jusqu'au jeudi 31 décembre 2026: 220,00 €;  à partir du vendredi 1 janvier 2027: 250,00 €)",
-                checked: true,
-              },
-            ],
-            acceptTermsName: "accept_payment_terms",
-            acceptTermsHidden: false,
-            acceptTermsChecked: false,
-            acceptGuideName: "accept_guide",
-            acceptGuideChecked: false,
-            submitName: "submit",
-            submitLabel: "Valider",
-            paymentsTermsUrl: "/static/cgv.pdf",
-            guideTermsUrl: null,
-            guideTermsTitle: null,
-          },
-        })}
-      />,
-    );
+  it("renders payment option price schedule as a smaller subtitle", async () => {
+    mockPaymentChoices({
+      ...PAYMENT_FORM,
+      options: [
+        {
+          id: "item_price-0",
+          name: "item_price",
+          value: "7",
+          label:
+            "Pass séjour — Early bird : 220,00 € (jusqu'au jeudi 31 décembre 2026: 220,00 €;  à partir du vendredi 1 janvier 2027: 250,00 €)",
+          checked: true,
+        },
+      ],
+    });
+    render(<EventPageIsland {...makeProps()} />);
     fireEvent.click(screen.getAllByRole("button", { name: "S'inscrire" })[0]);
-    expect(screen.getByText("Pass séjour — Early bird : 220,00 €")).toBeInTheDocument();
+    expect(await screen.findByText("Pass séjour — Early bird : 220,00 €")).toBeInTheDocument();
     const meta = document.querySelector(".collective-choice-form--meta");
     expect(meta).toBeInTheDocument();
     expect(meta?.textContent).toBe(
@@ -397,7 +398,45 @@ describe("EventPageIsland", () => {
     );
   });
 
-  it("shows the countdown in the disabled button, then enables registration without reload", () => {
+  it("shows a notice when no price applies to the member", async () => {
+    mockPaymentChoices(null);
+    render(<EventPageIsland {...makeProps()} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "S'inscrire" })[0]);
+    expect(await screen.findByText(/ne s'appliquent pas à votre profil/)).toBeInTheDocument();
+  });
+
+  it("lets the member retry when the prices cannot be loaded", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ form: PAYMENT_FORM }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<EventPageIsland {...makeProps()} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "S'inscrire" })[0]);
+
+    expect(await screen.findByText(/Impossible de charger les tarifs/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByLabelText("Adhérent 25 €")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not fetch prices for the waiting list nor for a free event", async () => {
+    const fetchMock = mockPaymentChoices();
+    const { unmount } = render(
+      <EventPageIsland {...makeProps({ cardState: "waiting_list_only", requiresPayment: true })} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "S'inscrire à la liste d'attente" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    unmount();
+
+    render(<EventPageIsland {...makeProps({ requiresPayment: false })} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "S'inscrire" })[0]);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
+  });
+
+  it("shows the countdown in the disabled button, then enables registration without reload", async () => {
+    mockPaymentChoices();
     vi.useFakeTimers();
     try {
       render(
@@ -430,7 +469,8 @@ describe("EventPageIsland", () => {
 
       // The modal has the price form that the server computed for the opening
       fireEvent.click(registerButtons[0]);
-      expect(screen.getByText("Adhérent 25 €")).toBeInTheDocument();
+      vi.useRealTimers();
+      expect(await screen.findByText("Adhérent 25 €")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

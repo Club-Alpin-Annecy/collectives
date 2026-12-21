@@ -199,6 +199,48 @@ export function PaymentItemChoiceForm({ form, csrfToken, onCancel }: PaymentChoi
   );
 }
 
+type PaymentChoices =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; form: EventPagePaymentChoiceForm | null };
+
+/** Fetches the prices the member can choose now, when the modal opens. */
+function usePaymentChoices(url: string, enabled: boolean) {
+  const [choices, setChoices] = useState<PaymentChoices>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt restarts the request
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const controller = new AbortController();
+    setChoices({ status: "loading" });
+    fetch(url, {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json();
+      })
+      .then((data: { form: EventPagePaymentChoiceForm | null }) =>
+        setChoices({ status: "ready", form: data.form }),
+      )
+      .catch((error: Error) => {
+        if (error.name !== "AbortError") {
+          setChoices({ status: "error" });
+        }
+      });
+    return () => controller.abort();
+  }, [url, enabled, attempt]);
+
+  return { choices, retry: () => setAttempt((n) => n + 1) };
+}
+
 interface SelfRegisterModalProps {
   props: EventPageProps;
   waitingList: boolean;
@@ -207,6 +249,7 @@ interface SelfRegisterModalProps {
 
 export function SelfRegisterModal({ props, waitingList, onClose }: SelfRegisterModalProps) {
   const isPaidNormal = props.requiresPayment && !waitingList;
+  const { choices, retry } = usePaymentChoices(props.paymentChoicesUrl, isPaidNormal);
   const title = waitingList ? "Liste d'attente" : "S'inscrire";
 
   return (
@@ -229,13 +272,31 @@ export function SelfRegisterModal({ props, waitingList, onClose }: SelfRegisterM
               <a href={props.paymentsTermsUrl}>conditions de vente du club</a>.
             </span>
           </div>
-          {props.paymentChoiceForm ? (
+          {choices.status === "loading" && (
+            <output className="collective-notice collective-notice--info">
+              <img src={props.icons.time} alt="" />
+              <span>Chargement des tarifs…</span>
+            </output>
+          )}
+          {choices.status === "error" && (
+            <div className="collective-notice collective-notice--warn" role="alert">
+              <img src={props.icons.alert} alt="" />
+              <span>
+                Impossible de charger les tarifs.{" "}
+                <button type="button" className="button button-secondary" onClick={retry}>
+                  Réessayer
+                </button>
+              </span>
+            </div>
+          )}
+          {choices.status === "ready" && choices.form && (
             <PaymentItemChoiceForm
-              form={props.paymentChoiceForm}
+              form={choices.form}
               csrfToken={props.csrfToken}
               onCancel={onClose}
             />
-          ) : (
+          )}
+          {choices.status === "ready" && !choices.form && (
             <div className="collective-notice collective-notice--info">
               <img src={props.icons.info} alt="" />
               <span>

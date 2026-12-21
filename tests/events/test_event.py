@@ -875,17 +875,17 @@ def test_registration_countdown(client, user1, user2, leader_user, event):
     logout(client)
 
 
-def test_paid_event_page_without_guide_terms(
+def test_paid_event_page_leaves_prices_to_the_modal(
     client, user1, paying_event, enable_payment
 ):
-    """The page of an open paid event renders when its type has no guide terms."""
-    paying_event.event_type.terms_file = None
-    db.session.commit()
-
+    """The page of an open paid event does not embed the prices of the modal."""
     login(client, user1)
     response = client.get(f"/collectives/{paying_event.id}-x")
     assert response.status_code == 200
     props = _event_page_props(response.text)
     assert props["cardState"] == "open"
-    assert props["paymentChoiceForm"]["acceptGuideName"] is None
+    assert props["paymentChoiceForm"] is None
+    assert (
+        props["paymentChoicesUrl"] == f"/api/event/{paying_event.id}/payment-choices/"
+    )
     logout(client)
