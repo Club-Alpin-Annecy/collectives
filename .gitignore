@@ -29,3 +29,8 @@ doc/build
 
 /logs/
 .vs/
+node_modules/
+/frontend/coverage/
+/frontend/*.tsbuildinfo
+
+

@@ -1,6 +1,5 @@
 """Module to test the browser caching of static files"""
 
-import json
 import os
 import re
 from pathlib import Path
@@ -11,6 +10,7 @@ from collectives.utils.static import (
     UNVERSIONED_MAX_AGE,
     VERSIONED_MAX_AGE,
     static_file_version,
+    static_importmap,
 )
 
 
@@ -102,21 +102,20 @@ def test_uploads_cache(app, client):
         avatar.unlink()
 
 
-def test_static_importmap(app, user1_client):
+def test_static_importmap(app):
     """Test that the import map points modules to their versioned URL."""
-    response = user1_client.get(
-        "/collectives/", headers={"User-Agent": "Mozilla/5.0 Firefox/131.0"}
-    )
-    assert response.status_code == 200
+    module = Path(app.static_folder) / "js" / "test-importmap-module.js"
+    module.write_text("export const answer = 42\n")
+    try:
+        with app.test_request_context():
+            importmap = static_importmap({"axios": "https://example.org/axios.js"})
+            versioned = url_for("static", filename="js/test-importmap-module.js")
+    finally:
+        module.unlink()
 
-    importmap = re.search(
-        r'<script type="importmap">(.*?)</script>', response.text, re.S
-    ).group(1)
-    imports = json.loads(importmap)["imports"]
-
-    with app.test_request_context():
-        assert imports["/static/js/api.js"] == url_for("static", filename="js/api.js")
-    assert imports["/static/js/api.js"].startswith("/static/js/api.js?v=")
+    imports = importmap["imports"]
     assert imports["axios"].startswith("https://")
+    assert versioned.startswith("/static/js/test-importmap-module.js?v=")
+    assert imports["/static/js/test-importmap-module.js"] == versioned
     # Classic scripts are not listed
     assert "/static/js/main.js" not in imports
