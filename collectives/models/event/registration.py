@@ -4,6 +4,7 @@ from datetime import datetime
 from operator import attrgetter
 from typing import List
 
+from collectives.models.event.enum import RegistrationCardState
 from collectives.models.globals import db
 from collectives.models.registration import (
     Registration,
@@ -366,6 +367,95 @@ class EventRegistrationMixin:
         )
 
         return self.is_registered_with_status(user, good_statuses)
+
+    def _registered_card_state(
+        self, user: "collectives.models.user.User"
+    ) -> RegistrationCardState:
+        """Return the registration card state for an already registered user.
+
+        :param user: User which will be tested.
+        :return: Registration card state.
+        """
+        if self.is_rejected(user):
+            return RegistrationCardState.Rejected
+        if self.is_unregistered(user):
+            return RegistrationCardState.Unregistered
+
+        regs = self.existing_registrations(user)
+        if self.is_pending_payment(user):
+            if any(r.is_pending_payment() and r.unsettled_payments() for r in regs):
+                return RegistrationCardState.PaymentPending
+            return RegistrationCardState.PaymentToChoose
+
+        if not user.check_license_valid_at_time(self.end):
+            return RegistrationCardState.LicenseRenewal
+        if self.is_registered_with_status(user, (RegistrationStatus.Waiting,)):
+            return RegistrationCardState.Waiting
+        if any(r.level == RegistrationLevels.CoLeader for r in regs):
+            return RegistrationCardState.CoLeader
+        return RegistrationCardState.Registered
+
+    def registration_card_state(
+        self, user: "collectives.models.user.User", time: datetime
+    ) -> RegistrationCardState:
+        """Determine the display state of the registration card for ``user`` at ``time``.
+
+        Follows the precedence order of the event page template.
+
+        :param user: User viewing the event page.
+        :param time: Current reference time.
+        :return: Registration card state.
+        """
+        if self.is_registered(user):
+            return self._registered_card_state(user)
+
+        if not self.is_confirmed():
+            return RegistrationCardState.Cancelled
+        if time > self.end:
+            return RegistrationCardState.Past
+        if not user.is_authenticated:
+            return RegistrationCardState.NotAuthenticated
+        if self.is_leader(user):
+            return RegistrationCardState.IsLeader
+
+        if (
+            self.num_online_slots == 0 and self.num_waiting_list == 0
+        ) or not self.has_defined_registration_date():
+            return RegistrationCardState.NoOnlineRegistration
+        if time < self.registration_open_time:
+            return RegistrationCardState.NotYetOpen
+        if user.is_active and user.is_suspended():
+            return RegistrationCardState.Suspended
+        if time > self.registration_close_time:
+            return RegistrationCardState.Closed
+
+        if not user.has_valid_phone_number() or not user.has_valid_phone_number(
+            emergency=True
+        ):
+            return RegistrationCardState.MissingPhone
+        if not self.event_type.has_valid_license(
+            user
+        ) or not self.is_user_in_user_group(user):
+            return RegistrationCardState.ConditionsNotMet
+
+        if not self.has_free_online_slots():
+            if self.num_waiting_list > 0 and self.has_free_waiting_slots():
+                if self.num_online_slots == 0:
+                    return RegistrationCardState.WaitingListOnly
+                return RegistrationCardState.FullWaitingListOpen
+            if self.num_waiting_list == 0 and self.num_online_slots < self.num_slots:
+                return RegistrationCardState.OnlineQuotaReached
+            return RegistrationCardState.Full
+
+        if self.requires_payment() and not any(
+            item.available_prices_to_user_at_date(user, time.date())
+            for item in self.payment_items
+        ):
+            return RegistrationCardState.NoApplicablePrice
+
+        if self.can_self_register(user, time):
+            return RegistrationCardState.Open
+        return RegistrationCardState.ConditionsNotMet
 
     def add_registration_check_race_conditions(
         self, registration: Registration, allow_overbooking: bool = False

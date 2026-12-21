@@ -1,5 +1,6 @@
 """Event actions tests."""
 
+import json
 import re
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -16,6 +17,8 @@ from collectives.models import (
     Payment,
     Question,
     QuestionType,
+    Registration,
+    RegistrationLevels,
     RegistrationStatus,
     RoleIds,
     db,
@@ -23,6 +26,7 @@ from collectives.models import (
 from collectives.models.user_group import GroupEventCondition, UserGroup
 from collectives.utils.time import current_time
 from tests import utils
+from tests.fixtures.client import login, logout
 from tests.fixtures.user import promote_user
 from tests.mock.config import configuration_override
 
@@ -235,6 +239,16 @@ def test_crawler(client, event):
     assert "preview" not in response.headers["Location"]
 
 
+def _event_page_props(html: str) -> dict:
+    """Extract and decode EventPage React island props from rendered HTML."""
+    soup = BeautifulSoup(html, features="lxml")
+    script = soup.select_one(
+        '[data-react-island="EventPage"] script[data-island-props]'
+    )
+    assert script is not None, "EventPage island props script missing"
+    return json.loads(script.string)
+
+
 def test_event_creation(leader_client):
     """Test regular event creation by a leader"""
     response = leader_client.get("/collectives/add")
@@ -275,11 +289,32 @@ def test_event_creation(leader_client):
     response = leader_client.post("/collectives/add", data=data, follow_redirects=True)
     assert response.status_code == 200
     assert "collectives/add" not in response.request.path
-    assert data["title"] in response.text
-    assert f"Inscrits 0 / {data['num_slots']}" in response.text
-    assert "Alpinisme" in response.text
-    assert "Handicaf" in response.text
-    assert "<strong>Lorem ipsum</strong>" in response.text
+    props = _event_page_props(response.text)
+    assert props["title"] == data["title"]
+    assert props["takenSlots"] == 0
+    assert props["numSlots"] == int(data["num_slots"])
+    assert "Alpinisme" in props["activityNames"]
+    assert any(t["title"] == "Handicaf" for t in props["tags"])
+    assert "<strong>Lorem ipsum</strong>" in props["renderedDescription"]
+
+
+def test_event_displays_description_and_prices(user1_client, paying_event):
+    """Test that description and enabled prices are serialized for the EventPage island."""
+    response = user1_client.get(
+        f"/collectives/{paying_event.id}", follow_redirects=True
+    )
+    assert response.status_code == 200
+    props = _event_page_props(response.text)
+    assert paying_event.rendered_description == props["renderedDescription"]
+    assert "Lorem ipsum" in props["renderedDescription"]
+    expected_prices = [
+        (item.title, price.title)
+        for item in paying_event.payment_items
+        for price in item.prices
+        if price.enabled
+    ]
+    actual_prices = [(p["itemTitle"], p["priceTitle"]) for p in props["prices"]]
+    assert actual_prices == expected_prices
 
 
 def test_draft_event_notification_sent_by_default(
@@ -416,7 +451,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "Annulée" in response.text
+    props = _event_page_props(response.text)
+    assert props["statusBadge"]["label"] == "Annulée"
 
     data["status"] = int(EventStatus.Pending)
     response = leader_client.post(
@@ -426,7 +462,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "En attente" in response.text
+    props = _event_page_props(response.text)
+    assert props["statusBadge"]["label"] == "En attente"
 
     data["description"] = "New **description** for you"
     response = leader_client.post(
@@ -436,7 +473,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "New <strong>description</strong> for you" in response.text
+    props = _event_page_props(response.text)
+    assert "New <strong>description</strong> for you" in props["renderedDescription"]
 
 
 def test_draft_to_confirmed_sends_notification_with_config(
@@ -713,7 +751,8 @@ def test_event_license_seniority_restriction(event, leader_client):
         f"/collectives/{event.id}/edit", data=data, follow_redirects=True
     )
     assert response.status_code == 200
-    assert "nouveaux adhérents de la saison" in response.text
+    props = _event_page_props(response.text)
+    assert "nouveaux adhérents de la saison" in props["conditions"]["userGroupTextHtml"]
 
     db.session.refresh(event)
     conditions = event.user_group.license_seniority_conditions
@@ -770,3 +809,83 @@ def test_event_index_react_island(user1_client):
     assert "activityGroups" in props_script.text
     assert "eventTypes" in props_script.text
     assert "eventTags" in props_script.text
+
+
+def test_registration_countdown(client, user1, user2, leader_user, event):
+    """Test countdownSeconds prop before registrations open."""
+    event.visibility = EventVisibility.External
+    event.registration_open_time = current_time() + timedelta(minutes=10)
+    db.session.commit()
+
+    # Unauthenticated visitor never gets a countdown or reload
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert _event_page_props(response.text)["countdownSeconds"] is None
+
+    # Leader never gets a countdown or reload
+    login(client, leader_user)
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert _event_page_props(response.text)["countdownSeconds"] is None
+
+    # Eligible authenticated member within 24h sees the countdown
+    login(client, user1)
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    props = _event_page_props(response.text)
+    assert props["cardState"] == "not_yet_open"
+    assert props["countdownSeconds"] is not None
+    assert 0 < props["countdownSeconds"] <= 600
+    # The page is not reloaded at opening: the island needs the state to switch to
+    assert props["cardStateAtOpening"] == "open"
+
+    # Same, but the event is full at opening: the member can join the waiting list
+    event.num_slots = 1
+    event.num_online_slots = 1
+    event.num_waiting_list = 5
+    event.registrations.append(
+        Registration(
+            user_id=user2.id,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+            is_self=True,
+        )
+    )
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    props = _event_page_props(response.text)
+    assert props["cardState"] == "not_yet_open"
+    assert props["cardStateAtOpening"] == "full_waiting_list_open"
+
+    # No countdown when registrations open in more than 24 hours
+    event.registration_open_time = current_time() + timedelta(days=2)
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert _event_page_props(response.text)["countdownSeconds"] is None
+    assert _event_page_props(response.text)["cardStateAtOpening"] is None
+
+    # Ineligible member (missing phone) never gets a countdown or reload
+    event.registration_open_time = current_time() + timedelta(minutes=10)
+    user1.phone = None
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert _event_page_props(response.text)["countdownSeconds"] is None
+    logout(client)
+
+
+def test_paid_event_page_without_guide_terms(
+    client, user1, paying_event, enable_payment
+):
+    """The page of an open paid event renders when its type has no guide terms."""
+    paying_event.event_type.terms_file = None
+    db.session.commit()
+
+    login(client, user1)
+    response = client.get(f"/collectives/{paying_event.id}-x")
+    assert response.status_code == 200
+    props = _event_page_props(response.text)
+    assert props["cardState"] == "open"
+    assert props["paymentChoiceForm"]["acceptGuideName"] is None
+    logout(client)

@@ -1,6 +1,9 @@
 """Test API related to event"""
 
+import json
 from datetime import date
+
+from bs4 import BeautifulSoup
 
 from collectives.models import ActivityType, EventTag, db
 
@@ -261,4 +264,11 @@ def test_event_occupied_slots_match_event_page(user1_client, event1_with_reg):
 
         response = user1_client.get(data[0]["view_uri"])
         assert response.status_code == 200
-        assert f"Inscrits {expected} / 10" in response.text
+        soup = BeautifulSoup(response.text, features="lxml")
+        script = soup.select_one(
+            '[data-react-island="EventPage"] script[data-island-props]'
+        )
+        assert script is not None
+        props = json.loads(script.string)
+        assert props["takenSlots"] == expected
+        assert props["numSlots"] == 10
