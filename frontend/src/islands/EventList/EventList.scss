@@ -1351,3 +1351,12 @@ $filter-field-radius: 8px;
     }
 }
 
+
+.collectives-list--item--details-date .date-range-arrow {
+  display: inline-block;
+  margin: 0 0.7em;
+  font-size: 0.6em;
+  line-height: 1;
+  vertical-align: middle;
+  color: $color-gray-medium;
+}

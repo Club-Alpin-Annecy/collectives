@@ -1,3 +1,4 @@
+import { DATE_RANGE_SEPARATOR, formatEventCardDate } from "@/islands/EventList/formatEventDate";
 import type { EventItem } from "@/types/event";
 
 export interface EventListItemProps {
@@ -18,10 +19,28 @@ function isCancelledStatus(status: number | string): boolean {
   return status === CANCELLED_STATUS_VALUE || status === "Cancelled";
 }
 
+function EventDateLabel({ label }: { label: string }) {
+  const [from, to] = label.split(DATE_RANGE_SEPARATOR);
+  if (to === undefined) {
+    return <>{label}</>;
+  }
+  return (
+    <>
+      {from}
+      <span className="date-range-arrow" aria-hidden="true">
+        →
+      </span>
+      <span className="visually-hidden"> au </span>
+      {to}
+    </>
+  );
+}
+
 export function EventListItem({ eventItem, eventStatusLabels }: EventListItemProps) {
   const cancelled = isCancelledStatus(eventItem.status);
   const statusLabel = eventStatusLabels[String(eventItem.status)] || "";
   const slotPercent = getFreeSlotPercent(eventItem);
+  const dateLabel = formatEventCardDate(eventItem.start, eventItem.end);
 
   return (
     <div className="tabulator-row tabulator-selectable" data-event-id={eventItem.id}>
@@ -33,7 +52,7 @@ export function EventListItem({ eventItem, eventStatusLabels }: EventListItemPro
           {/* Card Header */}
           <div className="collectives-list--item--details-heading">
             <div className="no_mobile collectives-list--item--details-date">
-              {eventItem.formated_datetime_range}
+              <EventDateLabel label={dateLabel} />
             </div>
 
             <div className="collectives-list--item--details-keywords">
@@ -73,7 +92,7 @@ export function EventListItem({ eventItem, eventStatusLabels }: EventListItemPro
             </div>
 
             <div className="mobile collectives-list--item--details-date">
-              {eventItem.formated_datetime_range}
+              <EventDateLabel label={dateLabel} />
             </div>
             <div className="leader collectives-list--item--details-leader">
               {eventItem.leaders.slice(0, 2).map((leader, index) => (
