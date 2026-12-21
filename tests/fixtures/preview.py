@@ -140,7 +140,7 @@ def leader_canyon_user(prototype_leader_canyon):
     return prototype_leader_canyon
 
 
-prototype_leader_escalade = generate_user(("Nina", "Falaise"))
+prototype_leader_escalade = generate_user(("Nina", "Bouvier"))
 
 
 @pytest.fixture
@@ -152,7 +152,7 @@ def leader_escalade_user(prototype_leader_escalade):
     return prototype_leader_escalade
 
 
-prototype_leader_ski_rando = generate_user(("Tom", "Neige"))
+prototype_leader_ski_rando = generate_user(("Tom", "Dunand"))
 
 
 @pytest.fixture
@@ -164,7 +164,19 @@ def leader_ski_rando_user(prototype_leader_ski_rando):
     return prototype_leader_ski_rando
 
 
-prototype_moderator = generate_user(("Marc", "Modero"))
+prototype_leader_trail = generate_user(("Camille", "Dufour"))
+
+
+@pytest.fixture
+def leader_trail_user(prototype_leader_trail):
+    """:returns: A Trail leader."""
+    promote_to_leader(prototype_leader_trail, "Trail")
+    db.session.add(prototype_leader_trail)
+    db.session.commit()
+    return prototype_leader_trail
+
+
+prototype_moderator = generate_user(("Marc", "Vuillet"))
 
 
 @pytest.fixture
@@ -176,7 +188,7 @@ def moderator_user(prototype_moderator):
     return prototype_moderator
 
 
-prototype_technician = generate_user(("Sara", "Tech"))
+prototype_technician = generate_user(("Sara", "Burnier"))
 
 
 @pytest.fixture
@@ -188,7 +200,7 @@ def technician_user(prototype_technician):
     return prototype_technician
 
 
-prototype_accountant = generate_user(("Paul", "Comptable"))
+prototype_accountant = generate_user(("Paul", "Chavanel"))
 
 
 @pytest.fixture
@@ -200,7 +212,7 @@ def accountant_user(prototype_accountant):
     return prototype_accountant
 
 
-prototype_staff = generate_user(("Léa", "Orga"))
+prototype_staff = generate_user(("Léa", "Garcin"))
 
 
 @pytest.fixture
@@ -212,7 +224,7 @@ def staff_user(prototype_staff):
     return prototype_staff
 
 
-prototype_trainee = generate_user(("Karim", "Stagiaire"))
+prototype_trainee = generate_user(("Karim", "Benali"))
 
 
 @pytest.fixture
@@ -224,7 +236,7 @@ def trainee_user(prototype_trainee):
     return prototype_trainee
 
 
-prototype_supervisor_escalade = generate_user(("Zoé", "Respo"))
+prototype_supervisor_escalade = generate_user(("Zoé", "Collomb"))
 
 
 @pytest.fixture
@@ -236,7 +248,7 @@ def supervisor_escalade_user(prototype_supervisor_escalade):
     return prototype_supervisor_escalade
 
 
-prototype_expired_license = generate_user(("Vieux", "Licence"))
+prototype_expired_license = generate_user(("Michel", "Ducret"))
 
 
 @pytest.fixture
@@ -248,7 +260,7 @@ def expired_license_user(prototype_expired_license):
     return prototype_expired_license
 
 
-prototype_practitioner = generate_user(("Niv", "Trois"))
+prototype_practitioner = generate_user(("Julien", "Ravanel"))
 
 
 @pytest.fixture
@@ -267,7 +279,7 @@ def practitioner_user(prototype_practitioner, leader_user):
     return prototype_practitioner
 
 
-prototype_skill = generate_user(("Spé", "Cialiste"))
+prototype_skill = generate_user(("Élodie", "Favre"))
 
 
 @pytest.fixture
@@ -285,7 +297,7 @@ def skill_user(prototype_skill, leader_user, custom_skill):
     return prototype_skill
 
 
-prototype_warning = generate_user(("Averti", "Bis"))
+prototype_warning = generate_user(("Antoine", "Métral"))
 
 
 @pytest.fixture
@@ -301,7 +313,7 @@ def warning_user(prototype_warning):
     return prototype_warning
 
 
-prototype_suspended = generate_user(("Suspendu", "Ter"))
+prototype_suspended = generate_user(("Bruno", "Mugnier"))
 
 
 @pytest.fixture
@@ -650,6 +662,274 @@ _EVENT_SPECS = [
 ]
 
 
+def _weekly(spec: dict, weeks: int = 3) -> list[dict]:
+    """:return: ``weeks`` copies of ``spec``, one per week from its start."""
+    return [
+        {
+            **spec,
+            "key": f"{spec['key']}_{week}",
+            "start_days": spec["start_days"] + 7 * week,
+        }
+        for week in range(weeks)
+    ]
+
+
+# Titles and proportions follow what the club actually publishes: mostly ski
+# de rando outings, indoor climbing courses and open sessions, trail evenings.
+_EVENT_SPECS += [
+    *_weekly(
+        {
+            "key": "afterwork",
+            "title": "After Work Hebdo R🟢 - Veyrier",
+            "description": "Sortie trail après le travail, 1 h 15 à allure modérée. "
+            "Frontale obligatoire.",
+            "activities": ["trail"],
+            "tags": [1],
+            "start_days": 1,
+            "num_slots": 10,
+            "online_slots": 10,
+            "leaders": ["leader_trail"],
+            "registrations": [("user1",), ("user6",)],
+        }
+    ),
+    *_weekly(
+        {
+            "key": "ppg",
+            "title": "Youpi c'est mercredi ! - PPG R 🟢🔵 T 🔵",
+            "description": "Préparation physique générale en plein air : "
+            "gainage, escaliers, renforcement.",
+            "type": "entrainement",
+            "activities": ["trail"],
+            "start_days": 4,
+            "num_slots": 18,
+            "online_slots": 18,
+            "leaders": ["leader_trail"],
+            "registrations": [("user2",), ("user7",), ("user9",)],
+        }
+    ),
+    *_weekly(
+        {
+            "key": "sae_libre",
+            "title": "SAE - accès libre - St-Michel - Mercredi 18h-20h",
+            "description": "Accès libre à la salle. Passeport et licence "
+            "obligatoires, un encadrant est présent.",
+            "type": "acces_libre",
+            "activities": ["escalade"],
+            "start_days": 4,
+            "num_slots": 26,
+            "online_slots": 26,
+            "leaders": ["leader_escalade"],
+            "registrations": [("user3",), ("user8",)],
+        }
+    ),
+    *_weekly(
+        {
+            "key": "sae_cours",
+            "title": "SAE adulte - Cours Débutant - Mercredi soir Baudelaire (18h-20h)",
+            "description": "Cours hebdomadaire d'escalade pour débutants : "
+            "gestes de base, assurage, sécurité.",
+            "type": "cours",
+            "activities": ["escalade"],
+            "start_days": 5,
+            "num_slots": 16,
+            "online_slots": 16,
+            "leaders": ["leader_escalade"],
+            "registrations": [("user4",), ("user5",), ("user10",)],
+        }
+    ),
+    *_weekly(
+        {
+            "key": "sae_jeunes",
+            "title": "SAE jeunes - Cours 13-17 ans - Mercredi soir Baudelaire (18h-20h)",
+            "description": "Cours d'escalade pour les 13-17 ans. Inscription "
+            "à l'année, présence des parents non requise.",
+            "type": "jeune",
+            "activities": ["escalade"],
+            "tags": [7],
+            "start_days": 5,
+            "num_slots": 14,
+            "online_slots": 0,
+            "leaders": ["leader_escalade"],
+            "registrations": [("youth_user",), ("minor_user",)],
+        }
+    ),
+    {
+        "key": "sulens",
+        "title": "Sulens depuis le plan des Bertats",
+        "description": "Sortie ski de rando classique, ~900 m de dénivelé. "
+        "DVA, pelle et sonde obligatoires. Départ 7 h 30.",
+        "activities": ["ski_rando"],
+        "start_days": 4,
+        "num_slots": 7,
+        "online_slots": 6,
+        "leaders": ["leader_ski_rando"],
+        "registrations": [("user1",), ("user3",), ("user5",), ("user7",)],
+    },
+    {
+        "key": "tulle",
+        "title": "Col de la Tulle",
+        "description": "Boucle en ski de rando, niveau initié. Itinéraire "
+        "adapté selon le bulletin d'avalanches.",
+        "activities": ["ski_rando", "snow_rando"],
+        "start_days": 9,
+        "num_slots": 7,
+        "online_slots": 7,
+        "leaders": ["leader_ski_rando"],
+        "registrations": [("user2",), ("user4",)],
+    },
+    {
+        "key": "belle_rando",
+        "title": "Une belle rando à déterminer selon les conditions nivo-météo",
+        "description": "Le lieu sera choisi la veille selon les conditions. "
+        "Réunion d'équipe par message.",
+        "activities": ["ski_rando"],
+        "start_days": 13,
+        "num_slots": 6,
+        "online_slots": 6,
+        "leaders": ["leader_ski_rando"],
+    },
+    {
+        "key": "raid",
+        "title": "Raid à ski dans les Ecrins - 4 jours",
+        "description": "Itinérance en refuges, 4 jours. Bon niveau ski et "
+        "condition physique requis.\n\nParticipation : 280 € (demi-pension).",
+        "activities": ["ski_rando"],
+        "tags": [3],
+        "start_days": 40,
+        "duration_days": 4,
+        "num_slots": 5,
+        "online_slots": 5,
+        "leaders": ["leader_ski_rando"],
+        "registrations": [("user6",), ("user8",)],
+        "payment": {
+            "title": "Raid",
+            "prices": [{"title": "Tarif normal", "amount": 280.0}],
+        },
+    },
+    {
+        "key": "raquettes",
+        "title": "Col de la Fullie en boucle",
+        "description": "Sortie raquettes à la journée, rythme tranquille.",
+        "activities": ["raquette"],
+        "tags": [10],
+        "start_days": 10,
+        "num_slots": 8,
+        "online_slots": 8,
+        "leaders": ["leader_user"],
+        "registrations": [("user9",), ("user10",)],
+    },
+    {
+        "key": "cascade",
+        "title": "Cascade de glace - initiation",
+        "description": "Initiation à la cascade de glace : techniques de "
+        "piolets-crampons, assurage, relais. Matériel collectif fourni.",
+        "activities": ["cascade_glace"],
+        "tags": [9],
+        "start_days": 17,
+        "num_slots": 3,
+        "online_slots": 3,
+        "leaders": ["leader_user"],
+        "registrations": [("user1",)],
+    },
+    {
+        "key": "slackline",
+        "title": "Mardi Slackline à Baudelaire de 19h30 à 22h",
+        "description": "Séance de slackline en salle, tous niveaux.",
+        "activities": ["slackline"],
+        "start_days": 6,
+        "num_slots": 10,
+        "online_slots": 10,
+        "leaders": ["staff_user"],
+        "registrations": [("user4",)],
+    },
+    {
+        "key": "handicaf",
+        "title": "Sortie Trail & Joëlette",
+        "description": "Sortie partagée entre valides et personnes à mobilité "
+        "réduite, avec joëlette.",
+        "activities": ["trail", "handicaf"],
+        "tags": [6],
+        "start_days": 14,
+        "num_slots": 10,
+        "online_slots": 10,
+        "leaders": ["leader_trail"],
+        "registrations": [("user2",), ("user5",)],
+    },
+    {
+        "key": "parapente",
+        "title": "Kit arbrissage",
+        "description": "Commande groupée de kits d'arbrissage pour les "
+        "pilotes de parapente.",
+        "type": "shopping",
+        "activities": ["parapente"],
+        "start_days": 19,
+        "num_slots": 54,
+        "online_slots": 54,
+        "leaders": ["staff_user"],
+        "payment": {
+            "title": "Kit",
+            "prices": [{"title": "Prix adhérent", "amount": 35.0}],
+        },
+    },
+    {
+        "key": "viaferrata",
+        "title": "Dolomites entre via Alta et via ferrata",
+        "description": "Séjour d'une semaine dans les Dolomites : itinérance "
+        "sur la via Alta et via ferrata.",
+        "type": "randonnees_lointaines",
+        "activities": ["randonnee", "viaferrata"],
+        "tags": [3],
+        "start_days": 120,
+        "duration_days": 7,
+        "num_slots": 14,
+        "online_slots": 14,
+        "leaders": ["leader_user"],
+        "registrations": [("user3",), ("user7",), ("user10",)],
+    },
+    {
+        "key": "conference",
+        "title": "Conférence : prévenir le risque avalanche",
+        "description": "Conférence ouverte à tous les adhérents, suivie d'un "
+        "temps d'échange avec les encadrants.",
+        "type": "soiree",
+        "activities": ["neige_avalanche"],
+        "tags": [8],
+        "start_days": 16,
+        "num_slots": 240,
+        "online_slots": 240,
+        "leaders": ["staff_user"],
+        "registrations": [("user1",), ("user6",), ("user8",)],
+    },
+    {
+        "key": "cycle",
+        "title": "Cycle Aravis Sauvages - Croisse Baulet",
+        "description": "Première sortie du cycle, inscription pour "
+        "l'ensemble du cycle de trois sorties.",
+        "type": "inscription",
+        "activities": ["ski_rando"],
+        "tags": [9],
+        "start_days": 22,
+        "num_slots": 8,
+        "online_slots": 8,
+        "leaders": ["leader_ski_rando"],
+        "registrations": [("user2",), ("user9",)],
+    },
+    {
+        "key": "famille",
+        "title": "Randonnée en famille aux Glières",
+        "description": "Balade accessible dès 6 ans, pique-nique tiré du sac.",
+        "type": "famille",
+        "activities": ["randonnee"],
+        "tags": [10],
+        "start_days": 21,
+        "num_slots": 20,
+        "online_slots": 20,
+        "leaders": ["leader_user"],
+        "registrations": [("user5",), ("minor_user", {"is_self": False})],
+    },
+]
+
+
 def _create_event(spec, users, groups) -> Event:
     """Creates one event of the catalogue from its spec."""
     event = Event()
@@ -748,6 +1028,7 @@ def preview_events(
     leader_canyon_user,
     leader_escalade_user,
     leader_ski_rando_user,
+    leader_trail_user,
     preview_user_groups,
 ):
     """Creates the catalogue of demo events, with registrations, questions and
@@ -773,6 +1054,7 @@ def preview_events(
         "leader_canyon": leader_canyon_user,
         "leader_escalade": leader_escalade_user,
         "leader_ski_rando": leader_ski_rando_user,
+        "leader_trail": leader_trail_user,
     }
     return {
         spec["key"]: _create_event(spec, users, preview_user_groups)
@@ -985,6 +1267,7 @@ def preview_seed_data(
     leader_canyon_user,
     leader_escalade_user,
     leader_ski_rando_user,
+    leader_trail_user,
     moderator_user,
     technician_user,
     accountant_user,
