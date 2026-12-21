@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 from flask import current_app, url_for
 from markupsafe import Markup
 
+from collectives.utils.static import VERSION_PARAMETER
+
 DEFAULT_VITE_ENTRY = "src/main.tsx"
 """Default Vite entry point relative to the ``frontend/`` directory."""
 
@@ -161,7 +163,13 @@ def vite_assets(entry: str = DEFAULT_VITE_ENTRY) -> Markup:
 
     js_file = entry_chunk.get("file")
     if js_file:
-        js_url = url_for("static", filename=f"{VITE_STATIC_PREFIX}{js_file}")
+        # The entry is imported by its lazy chunks with a plain relative URL. It must
+        # have the same URL, without version, or browsers load it (and React) twice.
+        js_url = url_for(
+            "static",
+            filename=f"{VITE_STATIC_PREFIX}{js_file}",
+            **{VERSION_PARAMETER: None},
+        )
         tags.append(
             f'<script type="module" src="{html.escape(js_url, quote=True)}"></script>'
         )

@@ -1,6 +1,9 @@
 """Unit tests for :py:mod:`collectives.utils.vite`."""
 
 import json
+from pathlib import Path
+
+from flask import url_for
 
 from collectives.utils.jinja import helpers_processor
 from collectives.utils.vite import (
@@ -70,6 +73,35 @@ def test_vite_assets_from_manifest(app, tmp_path):
         '<script type="module" src="/static/dist/vite/assets/main-abc123.js"></script>'
         in output
     )
+
+
+def test_vite_entry_url_has_no_version(app, tmp_path):
+    """The entry script keeps the URL its lazy chunks import it with.
+
+    Static URLs get a ``?v=`` version. With one, the browser loads the entry twice,
+    under two URLs, and React twice: islands then fail with a null hook dispatcher.
+    """
+    manifest_file = tmp_path / "manifest.json"
+    manifest_file.write_text(
+        json.dumps({"src/main.tsx": {"file": "assets/main-versioned.js"}}),
+        encoding="utf-8",
+    )
+    entry = Path(app.static_folder) / "dist" / "vite" / "assets" / "main-versioned.js"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text("export {}\n")
+    try:
+        with app.test_request_context():
+            app.config["VITE_MANIFEST_PATH"] = str(manifest_file)
+            app.config["FLASK_ENV"] = "production"
+            output = str(vite_assets("src/main.tsx"))
+            assert "?v=" in url_for(
+                "static", filename="dist/vite/assets/main-versioned.js"
+            )
+    finally:
+        entry.unlink()
+
+    assert 'src="/static/dist/vite/assets/main-versioned.js"' in output
+    assert "?v=" not in output
 
 
 def test_vite_assets_missing_manifest(app, tmp_path):
