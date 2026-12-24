@@ -265,7 +265,7 @@ describe("EventListIsland", () => {
       datepicker = document.querySelector(".p-datepicker");
       expect(datepicker).not.toBeNull();
       expect(datepicker?.parentElement).toBe(document.body);
-      expect(datepicker?.classList.contains("collectives-list-datepicker")).toBe(true);
+      expect(datepicker?.classList.contains("ui-datepicker__panel")).toBe(true);
     });
     // jsdom has no layout engine (offsetParent is always null), so PrimeReact's
     // DomHandler.getHiddenElementDimensions leaves inline display: none on the overlay.

@@ -1,0 +1,285 @@
+@import "@styles/variables/index";
+
+// Calendar panel, attached to the end of <body> and scoped with panelClassName
+.p-datepicker.ui-datepicker__panel,
+.p-datepicker.ui-datepicker__panel:not(.p-datepicker-inline) {
+  font-family: $font-family-primary;
+  border-radius: 10px;
+  border: 1px solid $color-slate-200;
+  box-shadow: 0 6px 20px rgba(18, 29, 33, 0.14);
+  background: $color-white;
+  color: $color-gray-dark;
+  padding: 0.75rem;
+  // PrimeReact aligns it with the input: move it to the edge of the box around
+  margin: 14px 0 0 -37px;
+  min-width: 280px;
+  max-width: calc(100vw - 24px);
+}
+
+.p-datepicker.ui-datepicker__panel {
+  .p-datepicker-header {
+    border-bottom: 1px solid $color-slate-100;
+    background: $color-white;
+    color: $color-blue-primary-dark;
+    padding: 0 0 0.5rem 0;
+    margin-bottom: 0.25rem;
+
+    .p-datepicker-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      line-height: 1.4;
+
+      .p-datepicker-month,
+      .p-datepicker-year {
+        background: transparent;
+        border: none;
+        color: $color-blue-primary-dark;
+        font-family: $font-family-primary;
+        font-weight: $font-weight-bold;
+        font-size: $font-size-s;
+        padding: 0.25rem 0.5rem;
+        margin: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+
+        &:enabled:hover {
+          background: $color-blue-50;
+          color: $color-blue-700;
+        }
+
+        &:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.25);
+        }
+      }
+    }
+
+    .p-datepicker-prev,
+    .p-datepicker-next {
+      width: 2rem;
+      height: 2rem;
+      background: transparent;
+      border: none;
+      color: $color-slate-600;
+      border-radius: 50%;
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      &:enabled:hover {
+        color: $color-blue-primary-dark;
+        background: $color-blue-50;
+      }
+
+      &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.25);
+      }
+    }
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.25rem 0;
+
+    th {
+      font-weight: $font-weight-medium;
+      color: $color-slate-500;
+      font-size: $font-size-xs;
+      padding: 0.25rem 2px;
+      text-align: center;
+
+      > span {
+        width: 2.25rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+
+    td {
+      padding: 2px;
+      text-align: center;
+
+      > span {
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 50%;
+        border: 1px solid transparent;
+        font-size: $font-size-s;
+        font-weight: $font-weight-default;
+        color: $color-gray-dark;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+        &:not(.p-highlight):not(.p-disabled):hover {
+          background-color: $color-blue-50;
+          color: $color-blue-primary-dark;
+        }
+
+        &:focus,
+        &:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.25);
+        }
+
+        &.p-highlight {
+          background-color: $color-blue-primary-dark;
+          border-color: $color-blue-primary-dark;
+          color: $color-white;
+          font-weight: $font-weight-bold;
+        }
+
+        &.p-disabled {
+          color: $color-slate-300;
+          cursor: default;
+        }
+      }
+
+      &.p-datepicker-other-month > span {
+        color: $color-slate-400;
+      }
+
+      &.p-datepicker-today > span {
+        background-color: $color-blue-50;
+        border-color: $color-blue-200;
+        color: $color-blue-primary-dark;
+        font-weight: $font-weight-bold;
+
+        &.p-highlight {
+          background-color: $color-blue-primary-dark;
+          border-color: $color-blue-primary-dark;
+          color: $color-white;
+        }
+      }
+    }
+  }
+
+  .p-monthpicker,
+  .p-yearpicker {
+    margin: 0.5rem 0;
+
+    .p-monthpicker-month,
+    .p-yearpicker-year {
+      padding: 0.5rem;
+      border-radius: 6px;
+      font-size: $font-size-s;
+      color: $color-gray-dark;
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      &:not(.p-disabled):not(.p-highlight):hover {
+        background-color: $color-blue-50;
+        color: $color-blue-primary-dark;
+      }
+
+      &.p-highlight {
+        background-color: $color-blue-primary-dark;
+        color: $color-white;
+        font-weight: $font-weight-bold;
+      }
+
+      &:focus,
+      &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.25);
+      }
+    }
+  }
+
+  .p-timepicker {
+    border-top: 1px solid $color-slate-100;
+    padding: 0.5rem 0.25rem 0.25rem;
+    gap: 0.25rem;
+
+    > div {
+      padding: 0 0.35rem;
+      gap: 2px;
+    }
+
+    span {
+      font-size: $font-size-m;
+      font-weight: $font-weight-medium;
+      color: $color-gray-dark;
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      width: 1.85rem;
+      height: 1.85rem;
+      background: transparent;
+      border: none;
+      border-radius: 50%;
+      color: $color-slate-600;
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      &:enabled:hover {
+        background: $color-blue-50;
+        color: $color-blue-primary-dark;
+      }
+
+      &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.25);
+      }
+    }
+  }
+
+  .p-datepicker-buttonbar {
+    padding: 0.5rem 0 0;
+    margin-top: 0.25rem;
+    border-top: 1px solid $color-slate-100;
+
+    .p-button,
+    .p-button.p-button-secondary {
+      background: transparent;
+      border-color: transparent;
+      color: $color-blue-primary-dark;
+      font-weight: $font-weight-medium;
+      padding: 0.35rem 0.65rem;
+      font-size: $font-size-xs;
+
+      &:not(:disabled):hover {
+        background: $color-blue-50;
+        border-color: transparent;
+        color: $color-blue-700;
+        text-decoration: none;
+      }
+    }
+  }
+}
+
+
+.collectives-list--item--details-date .date-range-arrow {
+ display: inline-block;
+ margin: 0 0.7em;
+ font-size: 0.6em;
+ line-height: 1;
+ vertical-align: middle;
+ color: $color-gray-medium;
+}
+
+// Month and year lists, for a distant date
+.ui-datepicker__panel .p-datepicker-title select {
+  height: 32px;
+  padding: 0 4px;
+  border: 1px solid $color-slate-300;
+  border-radius: 6px;
+  background: $color-white;
+  color: $color-blue-primary-dark;
+  font-family: $font-family-primary;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-bold;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+// In a Sheet, the calendar opens in place
+.ui-sheet .ui-datepicker__panel.p-datepicker {
+  position: static !important;
+  width: 100% !important;
+  min-width: 0;
+  max-width: none;
+  margin: 4px 0 0;
+  box-shadow: none;
+}

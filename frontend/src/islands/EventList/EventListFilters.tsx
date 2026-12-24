@@ -1,4 +1,5 @@
 import { searchLeaders } from "@/api/events";
+import "@/components/ui/datepicker.scss";
 import { FilterDropdownSelect } from "@/components/FilterDropdownSelect";
 import { EventListActivityFilter } from "@/islands/EventList/EventListActivityFilter";
 import type { ActivityGroup, EventFiltersState, NamedOption } from "@/types/event";
@@ -287,7 +288,7 @@ export function EventListFilters({
                   onChange={(e) => updateFilters({ date: e.value ?? null })}
                   placeholder="Aujourd'hui"
                   appendTo={() => document.body}
-                  panelClassName="collectives-list-datepicker"
+                  panelClassName="ui-datepicker__panel"
                   showButtonBar
                 />
               </div>
