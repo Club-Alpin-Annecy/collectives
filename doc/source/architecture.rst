@@ -17,6 +17,13 @@ It used flask design:
   - `email_templates.py`:   functions to generate emails (to be moved)
   - `helpers.py`:      useful functions (to be moved)
 
+- `frontend/`:       React + TypeScript + PrimeReact "islands", built with Vite (see :doc:`howto`)
+
+  - `src/islands/`:    one folder per island (e.g. `EventList/`), registered in `src/islands/registry.ts`
+  - `src/components/`: components shared between islands
+  - `src/api/`:        calls to the JSON API
+  - `src/types/`:      TypeScript types of the data given by Flask
+
 These files are not part of flask:
 
 - `migrations/`: files for _flask-migrate: https://flask-migrate.readthedocs.io/en/latest/
