@@ -102,8 +102,41 @@ body {
 
 ---
 
-## 5. File Architecture
+## 5. Shared React Components
+
+The React pages use the components of `frontend/src/components/ui/`. Their values are in
+`collectives/static/css/variables/ui.scss`. A page places them; it does not change their colours,
+heights or radius.
+
+| Need | Component |
+| :--- | :--- |
+| Action | `Button`, `ButtonLink`, `IconButton` |
+| Open an area holding settings | `ToggleButton` |
+| Label, help and error around a control | `Field` |
+| Text | `TextInput`, `PasswordInput`, `Textarea` |
+| One choice | `Select`; `SegmentedControl` for 2 or 3 views; `ChoiceCard` when it needs an explanation or an amount |
+| Several choices | `MultiSelect`, with optional logos and groups |
+| Date | `DatePicker`, with `yearRange` for a distant date |
+| Yes or no | `Checkbox` when sent with a form, `Switch` when it applies at once |
+| State or tag | `Badge` |
+| Chosen value that can be removed | `Chip` |
+| Message in the page | `Notice` |
+| Proportion, people | `ProgressBar`, `AvatarStack` |
+| Short task above the page | `Sheet`: a dialog, or a drawer on phones |
+
+* **Radius:** 0 for buttons, 5 px for badges, 6 px for cards and sheets, 8 px for fields, round for chips.
+* **Height:** 44 px, or 40 px with `compact` in dense areas.
+* **Tones:** `info`, `success`, `warning`, `danger`, `neutral`.
+* **Breakpoints:** 700 px and 960 px.
+* **Forms:** `name` is sent by a native POST. `DatePicker` shows `jj/mm/aaaa` and sends `yyyy-mm-dd`.
+* **Other controls:** wrap a PrimeReact input without equivalent here (such as AutoComplete) in `ControlBox`.
+
+---
+
+## 6. File Architecture
 
 * `collectives/static/css/variables/colors.scss`: Source of truth for Sass color tokens and scales.
+* `collectives/static/css/variables/ui.scss`: Tokens of the shared React components.
+* `frontend/src/components/ui/`: Shared React components and their styles.
 * `frontend/src/styles/primereact-theme.scss`: Global PrimeReact CSS variable mapping and theme overrides.
 * `frontend/src/islands/EventList/EventList.scss`: Island-specific styling for the event search and filter controls.

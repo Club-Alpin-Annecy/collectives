@@ -1,0 +1,1190 @@
+@import "@styles/variables/index";
+
+// Shared components. Values come from variables/ui.scss; pages only place the
+// components, they do not change their colours or heights.
+// DIN sits high in its line box: buttons, badges and chips add 1 to 3 px on top.
+
+@mixin ui-focus-outline {
+  outline: 2px solid $ui-focus-color;
+  outline-offset: 2px;
+}
+
+@mixin ui-hover {
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      @content;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Button
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: $ui-control-height;
+  padding: 2px 20px 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: $ui-radius-button;
+  box-sizing: border-box;
+  font-family: $font-family-primary;
+  font-size: $font-size-s;
+  font-weight: $font-weight-medium;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    @include ui-focus-outline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--compact {
+    min-height: $ui-control-height-compact;
+    padding: 2px 14px 0;
+    font-size: $font-size-xs;
+  }
+
+  &--block {
+    display: flex;
+    width: 100%;
+  }
+
+  &--primary {
+    background: $color-blue-primary-light;
+    border-color: $color-blue-primary-light;
+    color: $color-white;
+
+    @include ui-hover {
+      background: $color-blue-primary-dark;
+      border-color: $color-blue-primary-dark;
+      color: $color-white;
+    }
+  }
+
+  &--secondary {
+    background: $color-white;
+    border-color: $color-blue-primary-light;
+    color: $color-blue-primary-light;
+
+    @include ui-hover {
+      border-color: $color-blue-primary-dark;
+      color: $color-blue-primary-dark;
+    }
+  }
+
+  &--danger {
+    background: $color-white;
+    border-color: $color-error-dark;
+    color: $color-error-dark;
+
+    @include ui-hover {
+      background: $color-error-light;
+      border-color: $color-error-light;
+      color: $color-white;
+    }
+  }
+
+  &--destructive {
+    background: $color-red-primary;
+    border-color: $color-red-primary;
+    color: $color-white;
+
+    @include ui-hover {
+      background: $color-error-dark;
+      border-color: $color-error-dark;
+      color: $color-white;
+    }
+  }
+
+  &--text {
+    padding: 2px 10px 0;
+    background: none;
+    color: $color-slate-700;
+    text-transform: none;
+
+    @include ui-hover {
+      background: $color-slate-100;
+      color: $color-slate-700;
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+    flex: none;
+    margin-top: -2px;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+  }
+
+  img#{&}__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  // The icons are black files
+  &--primary img#{&}__icon {
+    filter: invert(1);
+  }
+}
+
+// ------------------------------------------------------------ IconButton
+.ui-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: $ui-control-height;
+  height: $ui-control-height;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: $color-slate-700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  .pi {
+    font-size: $font-size-s;
+  }
+
+  @include ui-hover {
+    background: $color-slate-100;
+    color: $color-gray-dark;
+  }
+
+  &:focus-visible {
+    @include ui-focus-outline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--compact {
+    width: $ui-control-height-compact;
+    height: $ui-control-height-compact;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+  }
+}
+
+// ---------------------------------------------------------- ToggleButton
+// Sits next to the fields. On hover only the background changes.
+.ui-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: $ui-control-height-compact;
+  padding: 0 16px;
+  margin: 0;
+  border: 1px solid $color-slate-300;
+  border-radius: $ui-radius-field;
+  background: $color-white;
+  color: $color-blue-primary-dark;
+  font-family: $font-family-primary;
+  font-size: $font-size-s;
+  font-weight: $font-weight-medium;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+  @include ui-hover {
+    background: $color-blue-50;
+    box-shadow: $ui-shadow-hover;
+  }
+
+  &:focus-visible {
+    @include ui-focus-outline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &.is-active {
+    background: $color-blue-50;
+    border-color: $color-blue-primary-dark;
+
+    @include ui-hover {
+      background: $color-blue-100;
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 1px 6px 0;
+    border-radius: $ui-radius-round;
+    box-sizing: border-box;
+    background: $color-blue-primary-dark;
+    color: $color-white;
+    font-size: $font-size-xxs;
+    font-weight: $font-weight-bold;
+  }
+}
+
+// ----------------------------------------------------------------- Field
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+
+  &__label {
+    margin: 0 0 6px;
+    color: $color-gray-dark;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-bold;
+    line-height: 1.4;
+  }
+
+  &__required {
+    color: $color-error-dark;
+  }
+
+  &__help,
+  &__error {
+    margin: 5px 0 0;
+    font-size: $font-size-xxs;
+    line-height: 1.4;
+  }
+
+  &__help {
+    color: $color-slate-600;
+  }
+
+  &__error {
+    color: $color-error-dark;
+    font-weight: $font-weight-medium;
+
+    p {
+      margin: 0;
+    }
+  }
+}
+
+// ------------------------------------------------------------ ControlBox
+.ui-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: $ui-control-height;
+  padding: 0 12px;
+  border: 1px solid $color-slate-300;
+  border-radius: $ui-radius-field;
+  box-sizing: border-box;
+  background: $color-white;
+  color: $color-gray-dark;
+  font-family: $font-family-primary;
+  font-size: $font-size-s;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    border-color: $ui-focus-color;
+  }
+
+  &:focus-within {
+    border-color: $ui-focus-color;
+    box-shadow: $ui-focus-ring;
+  }
+
+  &--compact {
+    min-height: $ui-control-height-compact;
+  }
+
+  &--invalid {
+    border-color: $color-red-primary;
+
+    &:focus-within {
+      border-color: $color-red-primary;
+      box-shadow: 0 0 0 2px rgba($color-red-primary, 0.25);
+    }
+  }
+
+  &--disabled,
+  &--disabled:hover {
+    background: $color-slate-50;
+    border-color: $color-slate-200;
+    color: $color-slate-500;
+  }
+
+  &__icon,
+  &__chevron {
+    display: inline-flex;
+    flex: none;
+    color: $color-placeholder;
+    pointer-events: none;
+  }
+
+  &__chevron {
+    margin-left: auto;
+    font-size: $font-size-xs;
+  }
+
+  // The box carries the border and the focus. The extra element beats the form
+  // rules of base/forms.scss; PrimeReact inputs get the same treatment.
+  input#{&}__input,
+  textarea#{&}__input,
+  .p-inputtext.p-component {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    box-shadow: none;
+    appearance: none;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: $font-size-s;
+    line-height: 1.4;
+
+    &:enabled:focus {
+      border: 0;
+      box-shadow: none;
+    }
+
+    &::placeholder {
+      color: $color-placeholder;
+      opacity: 1;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
+  textarea#{&}__input {
+    min-height: 76px;
+    padding: 10px 0;
+    box-sizing: border-box;
+    resize: vertical;
+  }
+
+  // Clear, show the password
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin: 0 -8px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: $color-placeholder;
+    cursor: pointer;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+
+    @include ui-hover {
+      background: $color-slate-100;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $ui-focus-color;
+      outline-offset: -2px;
+    }
+  }
+
+  .p-calendar,
+  .p-autocomplete {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+// ----------------------------------------------- Panels of Select, MultiSelect
+.ui-panel.ui-panel {
+  margin-top: 4px;
+  border: 1px solid $color-slate-200;
+  border-radius: $ui-radius-field;
+  box-shadow: $ui-shadow-panel;
+  background: $color-white;
+
+  // Arrow of the PrimeReact OverlayPanel
+  &::before,
+  &::after {
+    display: none;
+  }
+
+  // In a Sheet, the panel opens in place
+  .ui-sheet & {
+    position: static !important;
+    max-width: none;
+    margin: 4px 0 0;
+    box-shadow: none;
+  }
+}
+
+// ---------------------------------------------------------------- Select
+.ui-select.ui-select {
+  gap: 0;
+  padding: 0;
+  cursor: pointer;
+
+  .p-dropdown-label {
+    flex: 1;
+    width: 1%;
+    padding: 0 0 0 12px;
+    font-size: $font-size-s;
+    line-height: 1.4;
+  }
+
+  .p-dropdown-trigger {
+    width: auto;
+    padding: 0 12px;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+  }
+}
+
+.ui-select__panel.ui-panel {
+  .p-dropdown-items {
+    padding: 4px;
+  }
+
+  .p-dropdown-item {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    margin: 0;
+    padding: 0 10px;
+    border-radius: $ui-radius-surface;
+    box-sizing: border-box;
+    color: $color-gray-dark;
+
+    &:not(.p-highlight):not(.p-disabled):hover,
+    &:not(.p-highlight):not(.p-disabled).p-focus {
+      background: $color-blue-50;
+      color: $color-blue-primary-dark;
+    }
+
+    &.p-highlight {
+      background: $color-blue-100;
+      color: $color-blue-900;
+      font-weight: $font-weight-medium;
+    }
+
+    // The check mark goes after the label
+    .p-dropdown-item-label {
+      order: 1;
+      flex: 1;
+    }
+
+    .p-dropdown-check-icon,
+    .p-dropdown-blank-icon {
+      order: 2;
+      margin: 0;
+      color: $color-blue-primary-dark;
+    }
+  }
+}
+
+// ----------------------------------------------------------- MultiSelect
+.ui-multiselect {
+  min-width: 0;
+
+  &__trigger {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    cursor: pointer;
+
+    // The box around it shows the focus
+    &:focus-visible {
+      outline: 0;
+    }
+  }
+
+  &__values {
+    position: relative; // above the trigger
+    display: flex;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    pointer-events: none;
+
+    .ui-chip__remove {
+      pointer-events: auto;
+    }
+  }
+
+  &__placeholder {
+    color: $color-placeholder;
+  }
+
+  &__panel.ui-panel {
+    box-sizing: border-box;
+
+    .p-overlaypanel-content {
+      padding: 6px 12px;
+    }
+  }
+
+  &__options {
+    max-height: 260px;
+    overflow: auto;
+  }
+
+  &__groups {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(200px, 1fr);
+    gap: 24px;
+    max-height: 65vh;
+    overflow: auto;
+
+    @media screen and (max-width: $ui-screen-phone) {
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      gap: 12px;
+    }
+
+    .ui-sheet & {
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+    }
+  }
+
+  &__group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    font-size: $font-size-s;
+    font-weight: $font-weight-default;
+    cursor: pointer;
+
+    input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: $color-blue-primary-dark;
+    }
+
+    img {
+      width: 26px;
+      height: 26px;
+    }
+
+    &--group {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      border-bottom: 1px solid $color-slate-100;
+      background: $color-white;
+      font-weight: $font-weight-bold;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+    border-top: 1px solid $color-slate-100;
+  }
+}
+
+// ------------------------------------------------------------- Checkbox
+.ui-checkbox {
+  text-align: left;
+
+  &__label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    color: $color-gray-dark;
+    font-size: $font-size-s;
+    font-weight: $font-weight-default;
+    line-height: 1.4;
+    cursor: pointer;
+
+    &:has(:disabled) {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    a {
+      text-decoration: underline;
+    }
+  }
+
+  input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: $color-blue-primary-dark;
+
+    &:focus-visible {
+      @include ui-focus-outline;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Switch
+.ui-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  color: $color-gray-dark;
+  font-family: $font-family-primary;
+  font-size: $font-size-s;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include ui-focus-outline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &__track {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 20px;
+    border-radius: $ui-radius-round;
+    background: $color-slate-500;
+    transition: background-color 0.15s ease;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: $color-white;
+      transition: transform 0.15s ease;
+    }
+  }
+
+  &[aria-checked="true"] &__track {
+    background: $color-blue-primary-dark;
+
+    &::after {
+      transform: translateX(16px);
+    }
+  }
+}
+
+// ------------------------------------------------------ SegmentedControl
+.ui-segmented {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--count), 1fr);
+  height: $ui-control-height-compact;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid $color-slate-300;
+  border-radius: $ui-radius-field;
+  box-sizing: border-box;
+  background: $color-white;
+
+  // The thumb
+  &::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc((100% - 4px) / var(--count));
+    border-radius: $ui-radius-surface;
+    background: $color-blue-100;
+    transform: translateX(calc(var(--index) * 100%));
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  &__option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: $ui-radius-surface;
+    background: none;
+    color: $color-slate-700;
+    font-family: $font-family-primary;
+    font-size: $font-size-s;
+    font-weight: $font-weight-medium;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.2s ease;
+
+    &:focus-visible {
+      @include ui-focus-outline;
+    }
+
+    &[aria-pressed="true"] {
+      color: $color-blue-900;
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+
+    .pi {
+      font-size: $font-size-xs;
+    }
+
+    [aria-pressed="true"] > & {
+      color: $color-blue-primary-dark;
+    }
+  }
+
+  @media screen and (max-width: $ui-screen-tablet) {
+    &__option {
+      width: 39px;
+      padding: 0;
+    }
+
+    // Still read by screen readers
+    &__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+
+// ------------------------------------------------------------ ChoiceCard
+.ui-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: $ui-control-height;
+  padding: 12px 14px;
+  border: 1px solid $color-slate-300;
+  border-radius: $ui-radius-field;
+  box-sizing: border-box;
+  background: $color-white;
+  color: $color-gray-dark;
+  font-size: $font-size-s;
+  font-weight: $font-weight-default;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    border-color: $color-blue-primary-dark;
+  }
+
+  &:has(:checked) {
+    border-color: $color-blue-primary-dark;
+    box-shadow: 0 0 0 1px $color-blue-primary-dark;
+    background: $color-blue-50;
+  }
+
+  &:has(:focus-visible) {
+    @include ui-focus-outline;
+  }
+
+  &:has(:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    outline: 0;
+    accent-color: $color-blue-primary-dark;
+  }
+
+  &__label {
+    min-width: 0;
+  }
+
+  &__aside {
+    margin-left: auto;
+    font-weight: $font-weight-bold;
+    text-align: right;
+  }
+}
+
+// ----------------------------------------------------------------- Badge
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 2px;
+  border-radius: $ui-radius-badge;
+  font-size: $font-size-xxs;
+  font-weight: $font-weight-medium;
+  line-height: 16px;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+
+  &__icon {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-1.5px); // centre on the text, not on the box
+
+    .pi {
+      font-size: 13px;
+    }
+  }
+
+  &--info {
+    background: $ui-tone-info-bg;
+    color: $ui-tone-info-text;
+  }
+
+  &--success {
+    background: $ui-tone-success-bg;
+    color: $ui-tone-success-text;
+  }
+
+  &--warning {
+    background: $ui-tone-warning-bg;
+    color: $ui-tone-warning-text;
+  }
+
+  &--danger {
+    background: $ui-tone-danger-bg;
+    color: $ui-tone-danger-text;
+  }
+
+  &--neutral {
+    background: $ui-tone-neutral-bg;
+    color: $ui-tone-neutral-text;
+  }
+
+  &--overlay {
+    background: rgba($color-black, 0.62);
+    color: $color-white;
+  }
+}
+
+// ------------------------------------------------------------------ Chip
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: $ui-chip-height;
+  padding: 0 2px 0 10px;
+  border: 1px solid $color-blue-200;
+  border-radius: $ui-radius-round;
+  box-sizing: border-box;
+  background: $color-blue-50;
+  color: $color-blue-800;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-medium;
+  line-height: 1;
+  white-space: nowrap;
+
+  &__label {
+    padding-top: 1px;
+  }
+
+  img#{&}__icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  &__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 0 0 0 -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+
+    .pi {
+      font-size: 10px;
+    }
+
+    @include ui-hover {
+      color: $color-red-primary;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $ui-focus-color;
+      outline-offset: -2px;
+    }
+  }
+}
+
+// ----------------------------------------------------------- ProgressBar
+.ui-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba($color-black, 0.1);
+  overflow: hidden;
+
+  &__fill {
+    display: block;
+    height: 100%;
+    background: $color-blue-primary-light;
+  }
+
+  &--warning &__fill {
+    background: $color-orange-primary-light;
+  }
+
+  &--danger &__fill {
+    background: $color-red-primary;
+  }
+}
+
+// ----------------------------------------------------------- AvatarStack
+.ui-avatars {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden; // never run under the sibling action
+
+  > * + * {
+    margin-left: -10px;
+  }
+
+  &__avatar,
+  &__slot {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: $color-white;
+    box-sizing: border-box;
+    flex: none;
+  }
+
+  &__avatar {
+    border: 2px solid $color-white;
+    object-fit: cover;
+  }
+
+  &__slot {
+    border: 1.5px dashed $shakespeare;
+  }
+}
+
+// ---------------------------------------------------------------- Notice
+.ui-notice {
+  --accent: #{$ui-notice-info-accent};
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  background: $ui-notice-info-bg;
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: $ui-notice-info-text;
+  font-size: $font-size-xs;
+  line-height: 1.45;
+  text-align: left;
+
+  a {
+    color: inherit;
+    font-weight: $font-weight-medium;
+    text-decoration: underline;
+  }
+
+  &--success {
+    --accent: #{$ui-notice-success-accent};
+    background: $ui-notice-success-bg;
+    color: $ui-notice-success-text;
+  }
+
+  &--warning {
+    --accent: #{$ui-notice-warning-accent};
+    background: $ui-notice-warning-bg;
+    color: $ui-notice-warning-text;
+  }
+
+  &--danger {
+    --accent: #{$ui-notice-danger-accent};
+    background: $ui-notice-danger-bg;
+    color: $ui-notice-danger-text;
+  }
+
+  &__icon {
+    flex: none;
+    margin-top: 1px;
+  }
+
+  img#{&}__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  &__body {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+}
+
+// ----------------------------------------------------------------- Sheet
+// The page behind does not scroll; the gutter avoids a jump of its content
+html:has(dialog.ui-sheet[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.ui-sheet {
+  width: min(640px, calc(100% - 32px));
+  max-width: none;
+  max-height: 90vh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: $ui-radius-surface;
+  box-shadow: $ui-shadow-sheet;
+  background: $color-white;
+  color: $color-gray-dark;
+  font-family: $font-family-primary;
+  text-align: left;
+
+  &::backdrop {
+    background: rgba($color-black, 0.45);
+  }
+
+  @media screen and (max-width: $ui-screen-phone) {
+    width: 100%;
+    max-height: 92vh;
+    margin: auto 0 0;
+    border-radius: $ui-radius-surface $ui-radius-surface 0 0;
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+  }
+
+  &__handle {
+    display: none;
+
+    @media screen and (max-width: $ui-screen-phone) {
+      display: block;
+      width: 40px;
+      height: 4px;
+      margin: -14px auto -10px;
+      background: rgba($color-black, 0.2);
+    }
+  }
+
+  &__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-right: -14px; // the cross lines up with the content, not its hit area
+  }
+
+  &__title {
+    margin: 0;
+    color: $color-black;
+    font-family: $font-family-primary;
+    font-size: $font-size-l;
+    font-weight: $font-weight-medium;
+    line-height: 1.25;
+    text-transform: none;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+
+    @media screen and (max-width: $ui-screen-phone) {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+  }
+}
