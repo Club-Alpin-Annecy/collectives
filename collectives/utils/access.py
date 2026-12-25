@@ -13,7 +13,7 @@ import flask_login
 from flask import abort, flash, redirect, url_for
 
 from collectives.models.configuration import Configuration
-from collectives.models.payment import payments_enabled
+from collectives.models.payment import payments_enabled as are_payments_enabled
 
 
 def access_requires(function, test, api=False):
@@ -187,7 +187,7 @@ def payments_enabled(api=False):
             """
             message = "Fonctionnalité désactivée"
             return (
-                payments_enabled(),
+                are_payments_enabled(),
                 message,
                 url_for("event.index"),
             )
