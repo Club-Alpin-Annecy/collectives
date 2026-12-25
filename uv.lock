@@ -322,7 +322,6 @@ dependencies = [
     { name = "phonenumbers" },
     { name = "pillow" },
     { name = "pymysql" },
-    { name = "pysimplesoap" },
     { name = "python-dateutil" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -378,7 +377,6 @@ requires-dist = [
     { name = "phonenumbers" },
     { name = "pillow" },
     { name = "pymysql" },
-    { name = "pysimplesoap", git = "https://github.com/pysimplesoap/pysimplesoap.git?rev=ad03a21cafab982eed321553c4bfcda1755182eb" },
     { name = "python-dateutil" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -1131,11 +1129,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/c8/69/808dc3d9bcc7d2841
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a3/60/acffa1e7261fdc68fadf6f196b66058e03dcb3df239f2c0acbfd11165845/pymysql-1.2.4-py3-none-any.whl", hash = "sha256:e169bed906168fffd0088925f45b3df024c2775c6fd128da0df773d47c458840", size = 46892, upload-time = "2026-11-09T09:37:07.987Z" },
 ]
-
-[[package]]
-name = "pysimplesoap"
-version = "1.16.2"
-source = { git = "https://github.com/pysimplesoap/pysimplesoap.git?rev=ad03a21cafab982eed321553c4bfcda1755182eb#ad03a21cafab982eed321553c4bfcda1755182eb" }
 
 [[package]]
 name = "pytest"
