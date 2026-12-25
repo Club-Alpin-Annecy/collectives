@@ -318,8 +318,8 @@ def check_pending(payment_id):
     :type payment_id: int
     """
     try:
-        # Lock the payment row against concurrent checks and payment requests.
-        # Notifications from the payment processor (see process()) do not lock it.
+        # Lock the payment row against concurrent checks, payment requests,
+        # and processor callbacks (process()).
         payment = (
             db.session.query(Payment)
             .filter_by(id=payment_id)
@@ -887,35 +887,51 @@ def process():
     if not token:
         abort(403)
 
-    payment = Payment.query.filter_by(processor_token=token).first()
-    if payment is None:
-        current_app.logger.error(f"Invalid token '{token}' for '{request.endpoint}'")
-        abort(404)
+    try:
+        # Lock the payment row to prevent concurrent callbacks (e.g. browser
+        # return and server notification) from finalizing the same payment twice.
+        payment = (
+            db.session.query(Payment)
+            .filter_by(processor_token=token)
+            .with_for_update()
+            .populate_existing()
+            .first()
+        )
+        if payment is None:
+            current_app.logger.error(
+                f"Invalid token '{token}' for '{request.endpoint}'"
+            )
+            abort(404)
 
-    if payment.status != PaymentStatus.Initiated:
-        # Payment has already been finalized
+        event_id = payment.item.event_id
+
+        if payment.status != PaymentStatus.Initiated:
+            # Payment has already been finalized
+            if is_notify:
+                # Return empty response
+                return {}, 200
+            flash("Le paiement a déjà été finalisé")
+            return redirect(url_for("event.view_event", event_id=event_id))
+
+        status = retrieve_remote_status(payment)
+        finalized = status is not None and status.status != PaymentStatus.Initiated
+        if finalized:
+            finalize_payment(payment, status)
+
         if is_notify:
+            if not finalized:
+                # Do not acknowledge a payment we could not finalize, so that
+                # Payline may notify us again
+                current_app.logger.warning(
+                    f"Payment {payment.id} not finalized on notification"
+                )
+                return {}, 503
             # Return empty response
             return {}, 200
-        flash("Le paiement a déjà été finalisé")
-        return redirect(url_for("event.view_event", event_id=payment.item.event_id))
-
-    status = retrieve_remote_status(payment)
-    finalized = status is not None and status.status != PaymentStatus.Initiated
-    if finalized:
-        finalize_payment(payment, status)
-
-    if is_notify:
-        if not finalized:
-            # Do not acknowledge a payment we could not finalize, so that
-            # Payline may notify us again
-            current_app.logger.warning(
-                f"Payment {payment.id} not finalized on notification"
-            )
-            return {}, 503
-        # Return empty response
-        return {}, 200
-    return redirect(url_for("event.view_event", event_id=payment.item.event_id))
+        return redirect(url_for("event.view_event", event_id=event_id))
+    finally:
+        # Make sure to unlock the payment row
+        db.session.rollback()
 
 
 @blueprint.route("/refund_all/<event_id>", methods=["POST"])
@@ -939,44 +955,67 @@ def refund_all(event_id):
     if not Configuration.REFUND_ENABLED:
         return abort(403)
 
-    # Fetch all associated approved online payments
-    query = db.session.query(Payment)
-    query = query.filter(Payment.status == PaymentStatus.Approved)
-    query = query.filter(Payment.payment_type.in_(ONLINE_PAYMENT_TYPES))
-    query = query.filter(PaymentItem.event_id == event_id)
-    query = query.filter(PaymentItem.id == Payment.payment_item_id)
-    payments = query.all()
+    # Fetch IDs of all associated approved online payments
+    payment_ids = [
+        row[0]
+        for row in db.session.query(Payment.id)
+        .filter(Payment.status == PaymentStatus.Approved)
+        .filter(Payment.payment_type.in_(ONLINE_PAYMENT_TYPES))
+        .filter(PaymentItem.event_id == event_id)
+        .filter(PaymentItem.id == Payment.payment_item_id)
+        .all()
+    ]
 
     success_count = 0
 
-    # For each payment, do refund call using the provider that originally
-    # processed it, regardless of which provider is currently active
-    for payment in payments:
-        provider = get_provider_by_name(payment.payment_type)
-        refund = provider.do_refund(payment)
-
-        if refund is not None and refund.accepted:
-            # Successful refund, update payment
-            payment.status = PaymentStatus.Refunded
-            payment.refund_time = current_time()
-            payment.refund_metadata = refund.raw_metadata
-            db.session.add(payment)
-            success_count += 1
-        else:
-            # Do not update payment, warn user
-            if refund is not None:
-                error_str = f"Erreur {refund.error_code} {refund.error_message}"
-            else:
-                error_str = "API indisponible"
-            flash(
-                f"Remboursement échoué pour {payment.buyer.full_name()}, commande nº "
-                f"{payment.processor_order_ref}: {error_str}.",
-                "error",
+    # Lock, re-check, refund and commit each payment individually, so that a
+    # refund made by the processor stays recorded if a later one fails, and is
+    # not requested again by a second submission.
+    # Use the provider that originally processed it, regardless of which
+    # provider is currently active.
+    for payment_id in payment_ids:
+        try:
+            # review-ok: PERF1 each payment is locked and committed on its own
+            payment = (
+                db.session.query(Payment)
+                .filter_by(id=payment_id)
+                .with_for_update()
+                .populate_existing()
+                .first()
             )
+            if payment is None or payment.status != PaymentStatus.Approved:
+                continue
+
+            provider = get_provider_by_name(payment.payment_type)
+            refund = provider.do_refund(payment)
+
+            if refund is not None and refund.accepted:
+                # Successful refund, update and commit payment immediately
+                payment.status = PaymentStatus.Refunded
+                payment.refund_time = current_time()
+                payment.refund_metadata = refund.raw_metadata
+                db.session.add(payment)
+                db.session.commit()
+                success_count += 1
+            else:
+                # Do not update payment, warn user
+                if refund is not None:
+                    error_str = f"Erreur {refund.error_code} {refund.error_message}"
+                else:
+                    error_str = "API indisponible"
+                flash(
+                    f"Remboursement échoué pour {payment.buyer.full_name()}, commande nº "
+                    f"{payment.processor_order_ref}: {error_str}.",
+                    "error",
+                )
+        finally:
+            # Make sure to unlock the payment row
+            db.session.rollback()
 
     if success_count > 0:
-        flash(f"Remboursement effectué pour {success_count}/{len(payments)} paiements")
-        db.session.commit()
+        flash(
+            f"Remboursement effectué pour {success_count}/{len(payment_ids)} paiements"
+        )
 
     return redirect(url_for("event.view_event", event_id=event_id))
 
