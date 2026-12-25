@@ -10,6 +10,7 @@ import shutil
 from io import BytesIO
 
 import pytest
+from flask import request
 from PIL import Image
 
 from collectives.models.upload import UploadedFile
@@ -146,13 +147,44 @@ def test_security_headers(client):
     """Defensive headers are present on every response."""
     response = client.get("/collectives/")
     assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
     assert "Referrer-Policy" in response.headers
     assert "Strict-Transport-Security" not in response.headers
 
     response = client.get(
         "/collectives/", environ_overrides={"HTTP_X_FORWARDED_PROTO": "https"}
     )
+    assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
     assert "Strict-Transport-Security" in response.headers
+
+
+def test_proxy_fix_https_url_generation(client):
+    """ProxyFix respects X-Forwarded-Proto for HTTPS URL generation."""
+    response = client.get(
+        "/collectives", environ_overrides={"HTTP_X_FORWARDED_PROTO": "https"}
+    )
+    assert response.status_code == 308
+    assert response.headers["Location"].startswith("https://")
+    assert "Strict-Transport-Security" in response.headers
+
+    # With several values, only the one added by the nearest proxy counts.
+    response = client.get(
+        "/collectives",
+        environ_overrides={"HTTP_X_FORWARDED_PROTO": "https, http"},
+    )
+    assert response.status_code == 308
+    assert response.headers["Location"].startswith("http://")
+    assert "Strict-Transport-Security" not in response.headers
+
+
+def test_proxy_fix_keeps_client_address(app, client):
+    """Only the scheme is taken from the proxy headers, not the client address."""
+    addresses = []
+    app.before_request(lambda: addresses.append(request.remote_addr))
+
+    client.get("/collectives/", headers={"X-Forwarded-For": "203.0.113.7"})
+
+    assert addresses == ["127.0.0.1"]
 
 
 def test_session_cookie_flags(client, user1):

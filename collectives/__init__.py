@@ -19,6 +19,7 @@ from flask_assets import Bundle, Environment
 from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from collectives import api, forms, models
 from collectives.models import Configuration, DBAdaptedFlaskConfig
@@ -41,20 +42,6 @@ from collectives.utils.scheduled_tasks import init_scheduler
 csrf = CSRFProtect()
 
 
-class ReverseProxied:
-    """Wrapper around WSGI environ to make Flask aware of actual
-    proxy url scheme"""
-
-    def __init__(self, app):
-        self.app = app
-
-    def __call__(self, environ, start_response):
-        scheme = environ.get("HTTP_X_FORWARDED_PROTO")
-        if scheme:
-            environ["wsgi.url_scheme"] = scheme
-        return self.app(environ, start_response)
-
-
 def set_security_headers(response):
     """Add defensive HTTP headers to every response.
 
@@ -66,6 +53,7 @@ def set_security_headers(response):
     :return: The same response, with headers added.
     """
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
@@ -165,7 +153,9 @@ def create_app(config_filename="config.py", extra_config=None):
     :rtype: :py:class:`flask.Flask`
     """
     app = Flask(__name__, instance_relative_config=True)
-    app.wsgi_app = ReverseProxied(app.wsgi_app)
+    # Only the scheme is read from the reverse proxy. ``x_for`` defaults to 1,
+    # which would also replace the client address.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1)
 
     # Config options - Make sure you created a 'config.py' file.
     app.config.from_object("config")
