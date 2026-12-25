@@ -8,7 +8,15 @@ from datetime import date, timedelta
 
 import pytest
 
-from collectives.models import Event, db
+from collectives.api.event import AUTOCOMPLETE_MAX_RESULTS
+from collectives.models import (
+    ActivityType,
+    Event,
+    EventStatus,
+    EventType,
+    EventVisibility,
+    db,
+)
 
 # pylint: disable=unused-argument
 
@@ -219,3 +227,77 @@ def test_search_result_limit(user1_client, app, leader_user):
     response = user1_client.get(get_url("Limitée", max_returns=5))
     assert response.status_code == 200
     assert len(response.json) <= 5
+
+
+# ---------------------------------------------------------------------------
+# Access, visibility, literal search and result limit
+# ---------------------------------------------------------------------------
+
+
+def test_autocomplete_requires_login(client, event1):
+    """Visitors are sent to the login page."""
+    response = client.get(get_url("New collective"))
+    assert response.status_code == 302
+    assert "/auth/login" in response.location
+
+
+def test_autocomplete_hides_events_not_visible_to_user(
+    user1_client, event1, event2, event3
+):
+    """Pending events and events restricted to an activity are not suggested to a
+    user without rights on them, neither by title nor by id."""
+    event2.title = "Sortie en attente"
+    event2.status = EventStatus.Pending
+    event3.title = "Sortie réservée"
+    event3.visibility = EventVisibility.Activity
+    db.session.commit()
+
+    for query in ("Sortie", f"%23{event2.id}", f"%23{event3.id}"):
+        response = user1_client.get(get_url(query))
+        assert response.status_code == 200
+        assert response.json == []
+
+
+def test_autocomplete_leader_finds_own_pending_event(leader_client, event1):
+    """A leader can still pick one of their own pending events."""
+    event1.status = EventStatus.Pending
+    db.session.commit()
+
+    response = leader_client.get(get_url("New collective"))
+    assert response.status_code == 200
+    assert [event["id"] for event in response.json] == [event1.id]
+
+
+@pytest.mark.parametrize("query", ["New_collective", "N%25w"])
+def test_autocomplete_searches_wildcards_literally(user1_client, event1, query):
+    """``%`` and ``_`` are searched as ordinary characters."""
+    response = user1_client.get(get_url(query))
+    assert response.status_code == 200
+    assert response.json == []
+
+
+def test_autocomplete_bounds_result_count(user1_client, leader_user):
+    """A large ``l`` parameter is capped."""
+    alpinisme = ActivityType.query.filter_by(name="Alpinisme").first()
+    event_type = EventType.query.filter_by(name="Collective").first()
+    today = date.today()
+
+    for i in range(AUTOCOMPLETE_MAX_RESULTS + 5):
+        event = Event()
+        event.title = f"Plafond {i}"
+        event.start = today + timedelta(days=i + 1)
+        event.end = today + timedelta(days=i + 1)
+        event.registration_open_time = today - timedelta(days=5)
+        event.registration_close_time = today + timedelta(days=5)
+        event.num_online_slots = 1
+        event.activity_types.append(alpinisme)
+        event.event_type = event_type
+        event.leaders = [leader_user]
+        event.main_leader = leader_user
+        event.set_rendered_description("desc")
+        db.session.add(event)
+    db.session.commit()
+
+    response = user1_client.get(get_url("Plafond", max_returns=1000))
+    assert response.status_code == 200
+    assert len(response.json) == AUTOCOMPLETE_MAX_RESULTS
