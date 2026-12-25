@@ -1,14 +1,17 @@
 """Module to handle connexions to Payline."""
 
-import base64
 import decimal
 import json
 import uuid
 from typing import Any, Dict, Optional
 
-import pysimplesoap
+import requests
 from flask import current_app, request, url_for
-from pysimplesoap.client import SoapClient
+from zeep import Client, Plugin, Settings
+from zeep.exceptions import Error as ZeepError
+from zeep.helpers import serialize_object
+from zeep.proxy import ServiceProxy
+from zeep.transports import Transport
 
 from collectives.models import Configuration, User
 from collectives.models.payment import Payment, PaymentStatus, PaymentType
@@ -42,6 +45,72 @@ CPT stands for "Full"
 :type: string
 """
 
+PAYMENT_FIELDS = (
+    "amount",
+    "currency",
+    "action",
+    "mode",
+    "contractNumber",
+    "differedActionDate",
+    "method",
+    "softDescriptor",
+    "cardBrand",
+    "registrationToken",
+    "cumulatedAmount",
+)
+"""Fields of the ``payment`` object in the Payline WSDL. Only those can be sent
+back to Payline from stored metadata.
+
+:type: tuple(string)
+"""
+
+NIL_ATTRIBUTE = "{http://www.w3.org/2001/XMLSchema-instance}nil"
+"""XML attribute marking an element without value.
+
+:type: string
+"""
+
+
+class _OmitNilElements(Plugin):
+    """Zeep plugin leaving unset elements out of the requests.
+
+    Zeep sends every unset nillable element of the WSDL as ``xsi:nil``, only the
+    values we set are meant to be sent.
+    """
+
+    def egress(self, envelope, http_headers, operation, binding_options):
+        """Removes nil elements from a request before it is sent.
+
+        :return: The envelope and the HTTP headers
+        """
+        for element in list(envelope.iter()):
+            if element.get(NIL_ATTRIBUTE) == "true":
+                element.getparent().remove(element)
+        return envelope, http_headers
+
+
+def _without_empty_values(value: Any) -> Any:
+    """Drops from a serialized response the elements without value, and the
+    elements unknown to the WSDL, which zeep keeps as raw XML.
+
+    :param value: Part of a response, as built by :py:func:`serialize_object`
+    :return: The same part with only the elements carrying a value
+    """
+    if isinstance(value, dict):
+        return {
+            key: _without_empty_values(item)
+            for key, item in value.items()
+            if item is not None and key != "_raw_elements"
+        }
+    if isinstance(value, list):
+        return [_without_empty_values(item) for item in value]
+    return value
+
+
+def _to_dict(response: Any) -> Dict[str, Any]:
+    """:return: A zeep response as plain dictionaries and lists"""
+    return _without_empty_values(serialize_object(response, target_cls=dict))
+
 
 class PaymentResult:
     """Result returned after payline API requests. Gives information
@@ -64,8 +133,8 @@ class PaymentResult:
 
         if response is not None:
             self.code = response["code"]
-            self.long_message = response["longMessage"]
-            self.short_message = response["shortMessage"]
+            self.long_message = response.get("longMessage", "")
+            self.short_message = response.get("shortMessage", "")
 
     def payment_status(self) -> PaymentStatus:
         """Maps the API response short message and code to
@@ -141,7 +210,8 @@ class PaymentDetails:
         """
         :return: the raw response dictionary as a Json string
         """
-        return json.dumps(self.response)
+        # default=str: the WSDL declares a few dates, which json cannot encode
+        return json.dumps(self.response, default=str)
 
     def amount(self) -> decimal.Decimal:
         """
@@ -214,7 +284,8 @@ class RefundDetails:
         """
         :return: the raw response dictionary as a Json string
         """
-        return json.dumps(self.response)
+        # default=str: the WSDL declares a few dates, which json cannot encode
+        return json.dumps(self.response, default=str)
 
     @property
     def transaction(self) -> Dict[str, Any]:
@@ -346,9 +417,9 @@ class PaylineApi(PaymentProvider):
     def __init__(self):
         """Constructor"""
 
-        self._webpayment_client: SoapClient = None
+        self._webpayment_client: ServiceProxy = None
         """ SOAP client object to connect to Payline WebPaymentAPI."""
-        self._directpayment_client: SoapClient = None
+        self._directpayment_client: ServiceProxy = None
         """ SOAP client object to connect to Payline DirectPaymentAPI."""
 
         self.payline_currency: str = ""
@@ -372,6 +443,7 @@ class PaylineApi(PaymentProvider):
         merchant_id_changed = (
             self.payline_merchant_id != Configuration.PAYLINE_MERCHANT_ID
         )
+        access_key_changed = self.payline_access_key != Configuration.PAYLINE_ACCESS_KEY
         timeout_changed = (
             self.payline_timeout != Configuration.PAYMENT_PROCESSOR_TIMEOUT
         )
@@ -384,8 +456,8 @@ class PaylineApi(PaymentProvider):
         self.payline_country = Configuration.PAYLINE_COUNTRY
         self.payline_timeout = Configuration.PAYMENT_PROCESSOR_TIMEOUT
 
-        if timeout_changed:
-            # Reset clients, as their timeout is set at creation
+        if timeout_changed or access_key_changed:
+            # Reset clients, as their timeout and auth are set at creation
             self._webpayment_client = None
             self._directpayment_client = None
 
@@ -396,31 +468,31 @@ class PaylineApi(PaymentProvider):
             if self.disabled():
                 current_app.logger.warning("Payment API is not configured")
 
-    @property
-    def encoded_auth(self):
-        """authentication string for http http_header"""
-        return base64.b64encode(
-            self.payline_merchant_id.encode() + b":" + self.payline_access_key.encode()
-        ).decode("utf-8")
+    def _create_client(self, wsdl_path: str) -> ServiceProxy:
+        """Creates a SOAP client service proxy from a WSDL file.
 
-    def _create_client(self, wsdl_path: str) -> SoapClient:
-        """Creates a SOAP client from a WSDL file
-
-        :param wsdl_path: Relative path to the wsdl file
+        :param wsdl_path: Relative path to the WSDL file.
+        :return: Zeep service proxy configured with Basic auth and timeout.
         """
-
-        return SoapClient(
-            wsdl=wsdl_path,
-            wsdl_basedir=".",
+        session = requests.Session()
+        session.auth = (self.payline_merchant_id, self.payline_access_key)
+        transport = Transport(
+            session=session,
             timeout=self.payline_timeout,
-            http_headers={
-                "Authorization": f"Basic {self.encoded_auth}",
-                "Content-Type": "text/plain",
-            },
+            operation_timeout=self.payline_timeout,
         )
+        # Read the responses by element name: with the default settings, zeep
+        # loses all the elements following one it does not expect
+        client = Client(
+            wsdl=wsdl_path,
+            settings=Settings(strict=False, xsd_ignore_sequence_order=True),
+            transport=transport,
+            plugins=[_OmitNilElements()],
+        )
+        return client.service
 
     @property
-    def webpayment_client(self) -> SoapClient:
+    def webpayment_client(self) -> ServiceProxy:
         """Cached SOAP client object to connect to Payline WebPaymentAPI."""
         if self._webpayment_client is None:
             self._webpayment_client = self._create_client(
@@ -430,7 +502,7 @@ class PaylineApi(PaymentProvider):
         return self._webpayment_client
 
     @property
-    def directpayment_client(self) -> SoapClient:
+    def directpayment_client(self) -> ServiceProxy:
         """Cached SOAP client object to connect to Payline DirectPaymentAPI."""
         if self._directpayment_client is None:
             self._directpayment_client = self._create_client(
@@ -487,9 +559,9 @@ class PaylineApi(PaymentProvider):
                     "details": order_info.details,
                     "country": self.payline_country,
                 },
-                selectedContractList=[
-                    {"selectedContract": self.payline_contract_number}
-                ],
+                selectedContractList={
+                    "selectedContract": [self.payline_contract_number]
+                },
                 buyer={
                     "title": buyer_info.title,
                     "lastName": buyer_info.last_name,
@@ -501,6 +573,7 @@ class PaylineApi(PaymentProvider):
                 privateDataList=order_info.private_data(),
                 securityMode="SSL",
             )
+            response = _to_dict(response)
             payment_response.result = PaymentResult(response["result"])
 
             if payment_response.result.is_accepted():
@@ -509,8 +582,8 @@ class PaylineApi(PaymentProvider):
 
             return payment_response
 
-        except (pysimplesoap.client.SoapFault, OSError) as err:
-            # OSError covers network errors and timeouts
+        except (ZeepError, requests.RequestException, OSError) as err:
+            # OSError and RequestException cover network errors and timeouts
             current_app.logger.error(f"Payment API error: {err}")
 
         return None
@@ -545,10 +618,11 @@ class PaylineApi(PaymentProvider):
             response = self.webpayment_client.getWebPaymentDetails(
                 version=PAYLINE_VERSION, token=token
             )
+            response = _to_dict(response)
             return PaymentDetails(response)
 
-        except (pysimplesoap.client.SoapFault, OSError) as err:
-            # OSError covers network errors and timeouts
+        except (ZeepError, requests.RequestException, OSError) as err:
+            # OSError and RequestException cover network errors and timeouts
             current_app.logger.error(f"Payment API error: {err}")
 
         return None
@@ -580,22 +654,31 @@ class PaylineApi(PaymentProvider):
 
         try:
             # First try reset in case payment has not been debited yet
-            response = self.directpayment_client.doReset(
-                version=PAYLINE_VERSION, transactionID=payment_details.transaction["id"]
+            response = _to_dict(
+                self.directpayment_client.doReset(
+                    version=PAYLINE_VERSION,
+                    transactionID=payment_details.transaction["id"],
+                )
             )
 
             # If payment has already been debited, try full refund
             if response["result"]["code"] == "01917":
-                response = self.directpayment_client.doRefund(
-                    version=PAYLINE_VERSION,
-                    transactionID=payment_details.transaction["id"],
-                    payment=payment_details.payment,
+                response = _to_dict(
+                    self.directpayment_client.doRefund(
+                        version=PAYLINE_VERSION,
+                        transactionID=payment_details.transaction["id"],
+                        payment={
+                            key: value
+                            for key, value in payment_details.payment.items()
+                            if key in PAYMENT_FIELDS
+                        },
+                    )
                 )
 
             return RefundDetails(response)
 
-        except (pysimplesoap.client.SoapFault, OSError) as err:
-            # OSError covers network errors and timeouts
+        except (ZeepError, requests.RequestException, OSError) as err:
+            # OSError and RequestException cover network errors and timeouts
             current_app.logger.error(f"Payment API error: {err}")
 
         return None

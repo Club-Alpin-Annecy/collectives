@@ -42,7 +42,6 @@ dependencies = [
     "argon2-cffi",
     "flask-login",
     "flask-uploads",
-    "pysimplesoap",
     "flask-images",
     "setuptools",
     "apscheduler",
@@ -67,7 +66,6 @@ dev = [
 [tool.uv.sources]
 flask-login = { git = "https://github.com/maxcountryman/flask-login.git", rev = "26d12eaa99a18fc91e662ef0c8466245b8865c1c" }
 flask-uploads = { git = "https://github.com/maxcountryman/flask-uploads.git", rev = "f66d7dc93e684fa0a3a4350a38e41ae00483a796" }
-pysimplesoap = { git = "https://github.com/pysimplesoap/pysimplesoap.git", rev = "ad03a21cafab982eed321553c4bfcda1755182eb" }
 flask-images = { git = "https://github.com/Club-Alpin-Annecy/Flask-Images", rev = "master" }
 docstr-coverage = { git = "https://github.com/HunterMcGushion/docstr_coverage.git" }
 
