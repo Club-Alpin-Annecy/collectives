@@ -4,7 +4,7 @@ import datetime
 
 from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
-from markupsafe import Markup, escape
+from markupsafe import Markup
 
 from collectives.forms.auth import LoginForm
 from collectives.models import Configuration, User, UserType, db
@@ -13,13 +13,49 @@ from collectives.routes.auth.utils import (
     EmailChangedError,
     InvalidLicenseError,
     TransientInvalidLicenseError,
+    build_auth_layout_config,
     get_bad_phone_message,
     get_changed_email_message,
     sync_user,
 )
 from collectives.utils import extranet, loxya_sync
+from collectives.utils.forms_props import get_flashed_messages_props, serialize_form
 from collectives.utils.time import current_time
 from collectives.utils.url import is_local_url
+
+
+def _render_login_page(
+    form: LoginForm,
+    accounts: list[dict[str, str]] | None = None,
+    keep_password: bool = False,
+):
+    """Render the login React island with serialized form and flash props."""
+    next_page = request.args.get("next")
+    action = (
+        url_for("auth.login", next=next_page) if next_page else url_for("auth.login")
+    )
+    login_props = {
+        "form": serialize_form(
+            form,
+            action=action,
+            keep_password=keep_password,
+            field_overrides={
+                "login": {
+                    "label": "E-mail ou numéro de licence",
+                    "placeholder": "name@mail.com",
+                    "autocomplete": "username",
+                },
+            },
+        ),
+        "messages": get_flashed_messages_props(),
+        "accounts": accounts or [],
+        "layout": build_auth_layout_config(),
+        "urls": {
+            "recover": url_for("auth.recover"),
+            "signup": url_for("auth.signup"),
+        },
+    }
+    return render_template("auth/login.html", login_props=login_props)
 
 
 @blueprint.route("/login", methods=["GET", "POST"])
@@ -34,11 +70,7 @@ def login():
 
     # If no login is provided, display regular login interface
     if not form.validate_on_submit():
-        return render_template(
-            "auth/login.html",
-            form=form,
-            contact_reason="vous connecter",
-        )
+        return _render_login_page(form)
 
     # Check if user exists
     if "@" in form.login.data or form.login.data == "admin":
@@ -52,26 +84,8 @@ def login():
 
     # If even after password filtering there are multiple users, ask user to select
     if len(users) > 1:
-        users_list = "".join(
-            f"""<span   class=\"button button-secondary\" data-license=\"{escape(u.license)}\"
-                        onclick=\"connect_to(this.dataset.license)\" >
-                        {escape(u.full_name())}</span>"""
-            for u in users
-        )
-        flash(
-            Markup(
-                f"""Merci de sélectionner votre compte.
-                <div class="align-center buttons-bar" style="margin:1em">{users_list}</div>"""
-            ),
-            "",
-        )
-        form.password.widget.hide_value = False
-        return render_template(
-            "auth/login.html",
-            form=form,
-            contact_reason="vous connecter",
-            password=form.password.data,
-        )
+        accounts = [{"license": u.license, "fullName": u.full_name()} for u in users]
+        return _render_login_page(form, accounts=accounts, keep_password=True)
 
     if len(users) == 0:
         flash("Nom d'utilisateur ou mot de passe invalide.", "error")

@@ -1,0 +1,50 @@
+// Tokens of the shared UI components (frontend/src/components/ui)
+
+// Shape: the radius tells what an element is for
+$ui-radius-button: 0;
+$ui-radius-badge: 5px;
+$ui-radius-surface: 6px;
+$ui-radius-field: 8px;
+$ui-radius-round: 999px;
+
+// Size
+$ui-control-height: 44px;
+$ui-control-height-compact: 40px;
+$ui-chip-height: 28px;
+
+// Focus and elevation
+$ui-focus-color: $color-blue-primary-dark;
+$ui-focus-ring: 0 0 0 2px rgba($ui-focus-color, 0.25);
+$ui-shadow-hover: 0 2px 8px rgba($color-slate-950, 0.16);
+$ui-shadow-panel: 0 6px 20px rgba($color-slate-950, 0.14);
+$ui-shadow-sheet: 0 10px 40px rgba($color-black, 0.25);
+
+// Tones of the badges
+$ui-tone-info-bg: #E3EEFD;
+$ui-tone-info-text: $color-blue-primary-dark;
+$ui-tone-success-bg: #E3F3E0;
+$ui-tone-success-text: #246B14;
+$ui-tone-warning-bg: #FDEBDF;
+$ui-tone-warning-text: #A8430A;
+$ui-tone-danger-bg: #F8E0DE;
+$ui-tone-danger-text: #A3261C;
+$ui-tone-neutral-bg: #EDEDED;
+$ui-tone-neutral-text: #2B2B2B;
+
+// Tones of the notices, lighter because they cover more surface
+$ui-notice-info-bg: $color-blue-50;
+$ui-notice-info-text: $color-blue-800;
+$ui-notice-info-accent: $shakespeare;
+$ui-notice-success-bg: #EAF6E8;
+$ui-notice-success-text: #1F5C12;
+$ui-notice-success-accent: $forest-green;
+$ui-notice-warning-bg: #FFF7D6;
+$ui-notice-warning-text: #5C4A00;
+$ui-notice-warning-accent: $supernova;
+$ui-notice-danger-bg: #FBE9E7;
+$ui-notice-danger-text: #8E1F16;
+$ui-notice-danger-accent: $punch;
+
+// Screens
+$ui-screen-phone: 700px;
+$ui-screen-tablet: 960px;

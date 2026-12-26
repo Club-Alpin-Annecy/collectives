@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}– {{ page_title }}{% endblock %}
+
+{% block header_action %}
+    <a href="{{ url_for('auth.login') }}" class="button button-secondary">Se connecter</a>
+{% endblock %}
+
+{% block flash_messages %}{% endblock %}
+
+{% block content %}
+{{ react_island("AuthProcessConfirmation", props=confirmation_props) }}
+{% endblock %}

@@ -22,7 +22,9 @@ from collectives.models import (
 )
 from collectives.models.auth import TokenEmailStatus
 from collectives.routes.auth.globals import blueprint
+from collectives.routes.auth.utils import build_auth_layout_config
 from collectives.utils import extranet, loxya_sync
+from collectives.utils.forms_props import get_flashed_messages_props, serialize_form
 from collectives.utils.time import current_time
 
 
@@ -153,30 +155,57 @@ def process_confirmation(token_uuid):
 
 
 def render_signup_form(form, is_recover):
-    """Render template with right options for signup or password reset webpage.
-
-    It is a page where the user can set its new password.
+    """Render signup or account recovery React island with form and flash props.
 
     :param form: Form which will be used to generate information web page.
-    :type form: :py:class:`collectives.form.auth.LoginForm` or
+    :type form: :py:class:`collectives.form.auth.LocalAccountCreationForm` or
                 :py:class:`collectives.form.auth.ExtranetAccountCreationForm`
     :param is_recover: True if we are resetting the password.
     :type is_recover: boolean
-    :return: Email confirmation webpage
+    :return: Signup or recovery webpage
     """
-    action = "Récupération" if is_recover else "Création"
     reason = "récupérer" if is_recover else "créer"
     form.submit.label.text = f"{reason.capitalize()} le compte"
-    propose_recover = not is_recover
-    propose_activate = is_recover
+    local = Configuration.EXTRANET_ACCOUNT_ID == ""
+
+    if is_recover:
+        mode = "recover"
+        title = "Récupérer mon compte"
+        subtitle = None
+        action = url_for("auth.recover")
+    else:
+        mode = "local-signup" if local else "extranet-signup"
+        title = "Inscrivez-vous sur les Collectives du CAF"
+        subtitle = "Pour participer aux activités du Club Alpin d'Annecy dès à présent"
+        action = url_for("auth.signup")
+
+    field_overrides = {
+        "mail": {"autocomplete": "email", "placeholder": "name@mail.com"},
+        "license": {"inputMode": "numeric"},
+        "date_of_birth": {"autocomplete": "bday"},
+        "password": {"autocomplete": "new-password"},
+        "confirm": {"autocomplete": "new-password"},
+    }
+
+    signup_props = {
+        "form": serialize_form(form, action=action, field_overrides=field_overrides),
+        "messages": get_flashed_messages_props(),
+        "layout": build_auth_layout_config(),
+        "mode": mode,
+        "title": title,
+        "subtitle": subtitle,
+        "errorMustActivate": bool(getattr(form, "error_must_activate", False)),
+        "urls": {
+            "signup": url_for("auth.signup"),
+            "recover": url_for("auth.recover"),
+            "legal": url_for("root.legal"),
+        },
+    }
 
     return render_template(
         "auth/activate_recover.html",
-        form=form,
-        title=f"{action} de compte Collectives",
-        contact_reason=f"{reason} votre compte",
-        propose_activate=propose_activate,
-        propose_recover=propose_recover,
+        signup_props=signup_props,
+        page_title=title,
     )
 
 
@@ -431,7 +460,15 @@ def check_token(license_number):
         return redirect(url_for(".login"))
 
     if token.status is TokenEmailStatus.Pending:
-        return render_template("auth/check_token.html", conf=current_app.config)
+        check_token_props = {
+            "messages": get_flashed_messages_props(),
+            "layout": build_auth_layout_config(),
+            "reloadUrl": url_for(".check_token", license_number=license_number),
+        }
+        return render_template(
+            "auth/check_token.html",
+            check_token_props=check_token_props,
+        )
 
     if token.status is TokenEmailStatus.Failed:
         flash(error_message, "error")
@@ -448,20 +485,36 @@ def check_token(license_number):
 
 
 def render_confirmation_form(form, is_recover):
-    """Render template with right options for email confirmation webpage.
+    """Render email confirmation React island for account activation or recovery.
 
     :param form: Confirmation form which will be used to generate web page.
-    :type form: :py:class:`collectives.form.auth.PasswordResetForm` or
+    :type form: :py:class:`collectives.form.auth.AccountRecoverForm` or
                 :py:class:`collectives.form.auth.AccountActivationForm`
     :param is_recover: True if we are resetting the password.
     :type is_recover: boolean
     :return: Email confirmation webpage
     """
-    action = "Récupération " if is_recover else "Création"
+    action = "Récupération" if is_recover else "Création"
     reason = "récupérer" if is_recover else "créer"
+    title = f"{action} de compte"
     form.submit.label.text = f"{reason.capitalize()} le compte"
+
+    confirmation_props = {
+        "form": serialize_form(
+            form,
+            action=request.path,
+            field_overrides={
+                "password": {"autocomplete": "new-password"},
+                "confirm": {"autocomplete": "new-password"},
+            },
+        ),
+        "messages": get_flashed_messages_props(),
+        "layout": build_auth_layout_config(),
+        "title": title,
+        "isRecover": is_recover,
+    }
     return render_template(
-        "basicform.html",
-        form=form,
-        title=f"{action} de compte",
+        "auth/process_confirmation.html",
+        confirmation_props=confirmation_props,
+        page_title=title,
     )

@@ -1,0 +1,241 @@
+@import "@styles/variables/index";
+
+$auth-card-shadow: 0 8px 30px rgba(0, 0, 0, 0.14);
+
+.auth-page {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - #{$main-navigation-height});
+  padding: 48px 16px;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position-y: center;
+  box-sizing: border-box;
+  overflow-x: hidden;
+
+  &__mobile-banner {
+    display: none;
+  }
+
+  @media screen and (max-width: $ui-screen-phone) {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: auto;
+    padding: 0;
+    background-image: none !important;
+    background-color: $color-white;
+
+    &__mobile-banner {
+      display: block;
+      width: 100%;
+      height: 140px;
+      background-size: cover;
+      background-repeat: no-repeat;
+      background-position-y: center;
+    }
+  }
+}
+
+.auth-card {
+  width: 100%;
+  background: $color-white;
+  border-radius: $ui-radius-surface;
+  box-shadow: $auth-card-shadow;
+  padding: 40px 36px 32px;
+  box-sizing: border-box;
+
+  &--narrow {
+    max-width: 420px;
+  }
+
+  &--wide {
+    max-width: 560px;
+  }
+
+  &--extra-wide {
+    max-width: 680px;
+  }
+
+  &__title {
+    font-family: $font-family-primary;
+    font-size: 1.625rem;
+    font-weight: $font-weight-bold;
+    line-height: 1.2;
+    text-transform: uppercase;
+    text-align: center;
+    color: $color-gray-dark;
+    margin: 0 0 12px;
+    letter-spacing: 0.02em;
+  }
+
+  &__subtitle {
+    font-family: $font-family-primary;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-medium;
+    line-height: 1.4;
+    text-transform: uppercase;
+    text-align: center;
+    color: $color-gray-dark;
+    margin: 0 0 24px;
+    letter-spacing: 0.02em;
+  }
+
+  &__body {
+    width: 100%;
+  }
+
+  &__footer {
+    margin-top: 20px;
+    text-align: center;
+    font-size: $font-size-xs;
+    color: $color-slate-700;
+    line-height: 1.5;
+
+    p {
+      margin: 0 0 12px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    a {
+      color: darken($color-blue-secondary-dark, 8%);
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        color: $color-blue-primary-dark;
+      }
+    }
+  }
+
+  @media screen and (max-width: $ui-screen-phone) {
+    max-width: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 28px 20px 32px;
+
+    &__title {
+      font-size: 1.375rem;
+    }
+  }
+}
+
+.auth-messages {
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-form {
+  width: 100%;
+
+  &__fields {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 22px;
+
+    &--grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      > :not(.auth-form__half) {
+        grid-column: 1 / -1;
+      }
+
+      @media screen and (max-width: $ui-screen-phone) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  }
+}
+
+.auth-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.auth-signup-link {
+  margin-top: 12px;
+}
+
+.auth-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+  text-align: center;
+  font-size: $font-size-xs;
+
+  a {
+    color: darken($color-blue-secondary-dark, 8%);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      color: $color-blue-primary-dark;
+    }
+  }
+}
+
+.auth-accounts {
+  margin-bottom: 20px;
+
+  &__prompt {
+    margin: 0 0 12px;
+    font-weight: $font-weight-medium;
+  }
+
+  &__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.auth-recover-info {
+  margin-top: 20px;
+}
+
+.auth-pending {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 8px 0;
+
+  &__spinner {
+    font-size: 2rem;
+    color: $color-blue-primary-light;
+  }
+
+  &__status {
+    margin: 0;
+    font-size: $font-size-s;
+    font-weight: $font-weight-medium;
+    color: $color-gray-dark;
+  }
+
+  &__text {
+    margin: 0;
+    font-size: $font-size-xs;
+    color: $color-slate-700;
+    line-height: 1.5;
+  }
+
+  &__reload {
+    margin-top: 4px;
+    font-size: $font-size-xs;
+  }
+}

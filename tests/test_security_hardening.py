@@ -4,6 +4,7 @@ import json
 
 from collectives.models import ActivityType, BadgeIds, db
 from tests.fixtures import user
+from tests.utils import load_island_props
 
 
 def test_admin_user_list_escapes_activity_names(hotline_client):
@@ -59,8 +60,8 @@ def test_login_account_choice_license_not_in_js(client, user1, user101_same_emai
         data={"login": user1.mail, "password": user.PASSWORD},
     )
     text = response.get_data(as_text=True)
-    assert "Merci de sélectionner votre compte" in text
-    assert 'data-license="&#39;);alert(1);//"' in text
-    assert 'onclick="connect_to(this.dataset.license)"' in text
-    assert "connect_to(&#39;" not in text
-    assert "connect_to('" not in text
+    accounts = load_island_props(text, "AuthLogin")["accounts"]
+    assert license_payload in [account["license"] for account in accounts]
+    # The license only exists as escaped JSON data, never inside JS code
+    assert "connect_to" not in text
+    assert 'onclick="connect' not in text

@@ -15,6 +15,12 @@
         <link href="https://unpkg.com/tabulator-tables@4.9.3/dist/css/materialize/tabulator_materialize.min.css" rel="stylesheet">
         <link rel="icon" href="{{ url_for('static', filename=config['FAVICON']) }}" />
         <script type="text/javascript">
+            window.__COLLECTIVES_CONTEXT__ = {
+                csrfToken: {{ csrf_token() | tojson }},
+                serverLocalTime: {{ server_local_time() | tojson }},
+                isAuthenticated: {{ current_user.is_authenticated | tojson }}
+            };
+
             function getServerLocalTime(){
                 return '{{server_local_time()}}';
             }
@@ -28,6 +34,7 @@
             }
         </script>
         <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+        {{ vite_assets() }}
 
         {% if Configuration.GOOGLE_ANALYTICS_UA %}
         <!-- Analytics -->
@@ -55,10 +62,12 @@
     </head>
     <body>
         <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+        {% set header_action %}{% block header_action %}{% endblock %}{% endset %}
         {%include 'partials/main-navigation.html' %}
         <main class="page" id="main-content" tabindex="-1">
             {% block content %}{% endblock %}
         </main>
+        {% block flash_messages %}
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             <div class="messages" role="alertdialog" aria-modal="true" aria-labelledby="flash-messages-title">
@@ -75,6 +84,7 @@
             </div>
         {% endif %}
         {% endwith %}
+        {% endblock %}
 
         {%include 'partials/main-footer.html' %}
 

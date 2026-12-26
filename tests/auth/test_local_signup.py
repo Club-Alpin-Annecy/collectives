@@ -37,6 +37,15 @@ def example_data():
     }
 
 
+def _all_signup_errors(response_text: str) -> list[str]:
+    """Collect field errors and genericError from the AuthSignup island props."""
+    props = utils.load_island_props(response_text, "AuthSignup")
+    errors = [err for field in props["form"]["fields"] for err in field["errors"]]
+    if props["form"]["genericError"]:
+        errors.append(props["form"]["genericError"])
+    return errors
+
+
 def test_local_valid_signup(
     client, example_data, mail_success_monkeypatch, local_accounts
 ):
@@ -45,10 +54,12 @@ def test_local_valid_signup(
     response = client.get("/auth/signup")
     assert response.status_code == 200
 
-    assert isinstance(utils.load_data_from_form(response.text, "basic_form"), dict)
+    props = utils.load_island_props(response.text, "AuthSignup")
+    assert props["mode"] == "local-signup"
+    assert props["form"]["id"] == "basic_form"
+    assert props["form"]["fields"]
 
     response = client.post("/auth/signup", data=example_data)
-    assert utils.get_form_errors(response.text) == []
     assert response.status_code == 302
 
     user = db.session.query(User).filter(User.mail == example_data["mail"]).first()
@@ -96,7 +107,7 @@ def test_local_signup_no_phone(
 
     response = client.post("/auth/signup", data=example_data)
 
-    assert len(utils.get_form_errors(response.text)) >= 1
+    assert len(_all_signup_errors(response.text)) >= 1
 
     user = db.session.query(User).filter(User.mail == example_data["mail"]).first()
     assert user is None
@@ -118,7 +129,7 @@ def test_local_duplicate_signup(
 
     example_data["license"] = user1.license
     response = client.post("/auth/signup", data=example_data)
-    assert len(utils.get_form_errors(response.text)) >= 1
+    assert len(_all_signup_errors(response.text)) >= 1
 
 
 def test_local_signup_honeypot_username_rejected(
@@ -130,7 +141,7 @@ def test_local_signup_honeypot_username_rejected(
 
     response = client.post("/auth/signup", data=example_data)
     assert response.status_code == 200
-    assert len(utils.get_form_errors(response.text)) >= 1
+    assert len(_all_signup_errors(response.text)) >= 1
 
     user = db.session.query(User).filter(User.mail == example_data["mail"]).first()
     assert user is None
