@@ -76,9 +76,10 @@ def test_retex_level_shown_on_event_page(leader_client, past_event):
         f"/retex/event/{past_event.id}/edit", data=data, follow_redirects=True
     )
     assert response.status_code == 200
-    assert "retex-status-badge retex-status-3" in response.text
-    assert "Incident" in response.text
-    assert "Partage d'expérience" in response.text
+    retex = utils.load_event_page_props(response.text)["retexHtml"]
+    assert "retex-status-badge retex-status-3" in retex
+    assert "Incident" in retex
+    assert "Partage d'expérience" in retex
 
 
 def test_edit_retex_wrong_user(user1_client, past_event):
@@ -127,13 +128,14 @@ def test_retex_prompt_visible_to_leader_when_missing(
     fixtures.client.login(client, leader_user)
     response = client.get(f"/collectives/{past_event.id}", follow_redirects=True)
     assert response.status_code == 200
-    assert "pas encore été rédigé" in response.text
-    assert "Rédiger le partage d'expérience" in response.text
+    retex = utils.load_event_page_props(response.text)["retexHtml"]
+    assert "pas encore été rédigé" in retex
+    assert "Rédiger le partage d'expérience" in retex
 
     fixtures.client.login(client, user1)
     response = client.get(f"/collectives/{past_event.id}", follow_redirects=True)
     assert response.status_code == 200
-    assert "pas encore été rédigé" not in response.text
+    assert utils.load_event_page_props(response.text)["retexHtml"] is None
 
 
 def test_retex_visible_on_event_page(client, leader_user, user1, past_event):

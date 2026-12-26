@@ -1,9 +1,22 @@
 """Event actions tests related to registrations"""
 
+import json
 from datetime import date, timedelta
 
-from collectives.models import BadgeIds, RegistrationStatus, db
+from bs4 import BeautifulSoup
+
+from collectives.models import (
+    BadgeIds,
+    Payment,
+    PaymentStatus,
+    Registration,
+    RegistrationLevels,
+    RegistrationStatus,
+    db,
+)
 from collectives.utils.time import current_time
+from tests import utils
+from tests.fixtures.client import login
 
 # pylint: disable=unused-argument
 # pylint: disable=redefined-outer-name
@@ -617,3 +630,123 @@ def test_register_for_expired_suspended_user(
     assert event.is_registered(user)
     assert len(event.registrations) == 1
     assert not user.has_a_valid_suspended_badge()
+
+
+def test_event_page_props_states(
+    client,
+    event,
+    youth_event,
+    paying_event,
+    user1,
+    user2,
+    user3,
+    enable_payment,
+):
+    """Test GET on the event page serializes the expected cardState and data."""
+    now = current_time()
+    event.registration_open_time = now - timedelta(days=2)
+    event.registration_close_time = now + timedelta(days=2)
+    event.start = now + timedelta(days=5)
+    event.end = now + timedelta(days=6)
+    event.num_slots = 1
+    event.num_online_slots = 1
+    event.num_waiting_list = 1
+    db.session.commit()
+
+    login(client, user1)
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "open"
+
+    old_phone = user1.phone
+    user1.phone = "invalid"
+    db.session.commit()
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    props = utils.load_event_page_props(resp.text)
+    assert props["cardState"] == "missing_phone"
+    assert any("extranet-clubalpin.com" in m for m in props["badPhoneMessages"])
+    user1.phone = old_phone
+    db.session.commit()
+
+    resp = client.get(f"/collectives/{youth_event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "conditions_not_met"
+
+    reg1 = Registration(
+        user=user1,
+        status=RegistrationStatus.Active,
+        level=RegistrationLevels.Normal,
+    )
+    db.session.add(reg1)
+    event.registrations.append(reg1)
+    db.session.commit()
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "registered"
+
+    login(client, user2)
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert (
+        utils.load_event_page_props(resp.text)["cardState"] == "full_waiting_list_open"
+    )
+
+    reg2 = Registration(
+        user=user2,
+        status=RegistrationStatus.Waiting,
+        level=RegistrationLevels.Normal,
+    )
+    db.session.add(reg2)
+    event.registrations.append(reg2)
+    db.session.commit()
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "waiting"
+
+    login(client, user3)
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "full"
+
+    event.registration_close_time = now - timedelta(hours=1)
+    db.session.commit()
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "closed"
+
+    reg1.status = RegistrationStatus.Rejected
+    db.session.commit()
+    login(client, user1)
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "rejected"
+
+    reg1.status = RegistrationStatus.SelfUnregistered
+    db.session.commit()
+    resp = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert utils.load_event_page_props(resp.text)["cardState"] == "unregistered"
+
+    pay_reg = Registration(
+        user=user1,
+        status=RegistrationStatus.PaymentPending,
+        level=RegistrationLevels.Normal,
+    )
+    db.session.add(pay_reg)
+    paying_event.registrations.append(pay_reg)
+    db.session.commit()
+    payment = Payment(
+        buyer=user1,
+        item_price=paying_event.payment_items[0].prices[0],
+        registration=pay_reg,
+    )
+    payment.status = PaymentStatus.Initiated
+    db.session.add(payment)
+    db.session.commit()
+    resp = client.get(f"/collectives/{paying_event.id}", follow_redirects=True)
+    props = utils.load_event_page_props(resp.text)
+    assert props["cardState"] == "payment_pending"
+    assert len(props["pendingPayments"]) == 1
+
+
+def test_participants_abbreviate_names_for_non_editor(
+    client, event1_with_reg, user1, user2
+):
+    """Non-editors receive participants abbreviated as 'Prénom N' (SEC3)."""
+    login(client, user1)
+    resp = client.get(f"/collectives/{event1_with_reg.id}", follow_redirects=True)
+    props = utils.load_event_page_props(resp.text)
+    names = [p["name"] for p in props["participants"]]
+    assert user2.abbrev_name().title() in names
+    assert user2.full_name().title() not in names

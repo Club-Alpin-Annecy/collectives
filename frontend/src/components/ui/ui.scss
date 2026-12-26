@@ -766,7 +766,7 @@
     border-radius: $ui-radius-surface;
     background: $color-blue-100;
     transform: translateX(calc(var(--index) * 100%));
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.28s $ui-ease-out;
 
     @media (prefers-reduced-motion: reduce) {
       transition: none;
@@ -1109,6 +1109,35 @@
 }
 
 // ----------------------------------------------------------------- Sheet
+$ui-sheet-duration-in: 0.25s;
+$ui-sheet-duration-out: 0.2s;
+
+@keyframes ui-sheet-in {
+  from {
+    opacity: var(--ui-sheet-opacity);
+    transform: var(--ui-sheet-offset);
+  }
+}
+
+@keyframes ui-sheet-out {
+  to {
+    opacity: var(--ui-sheet-opacity);
+    transform: var(--ui-sheet-offset);
+  }
+}
+
+@keyframes ui-sheet-veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-veil-out {
+  to {
+    opacity: 0;
+  }
+}
+
 // The page behind does not scroll; the gutter avoids a jump of its content
 html:has(dialog.ui-sheet[open]) {
   overflow: hidden;
@@ -1138,6 +1167,33 @@ html:has(dialog.ui-sheet[open]) {
     max-height: 92vh;
     margin: auto 0 0;
     border-radius: $ui-radius-surface $ui-radius-surface 0 0;
+  }
+
+  // The dialog fades in, the drawer slides up; closing plays the reverse
+  @media (prefers-reduced-motion: no-preference) {
+    --ui-sheet-offset: translateY(12px);
+    --ui-sheet-opacity: 0;
+
+    animation: ui-sheet-in $ui-sheet-duration-in $ui-ease-out;
+
+    &::backdrop {
+      animation: ui-sheet-veil-in $ui-sheet-duration-in $ui-ease-out;
+    }
+
+    &--closing {
+      // A second click must not reach what is leaving
+      pointer-events: none;
+      animation: ui-sheet-out $ui-sheet-duration-out $ui-ease-out forwards;
+
+      &::backdrop {
+        animation: ui-sheet-veil-out $ui-sheet-duration-out $ui-ease-out forwards;
+      }
+    }
+
+    @media screen and (max-width: $ui-screen-phone) {
+      --ui-sheet-offset: translateY(100%);
+      --ui-sheet-opacity: 1;
+    }
   }
 
   &__panel {

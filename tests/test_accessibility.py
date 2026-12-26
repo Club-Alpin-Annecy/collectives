@@ -2,6 +2,8 @@
 
 import re
 
+from tests import utils
+
 # pylint: disable=unused-argument
 
 
@@ -42,19 +44,17 @@ def test_menus_are_buttons(user1_client):
 
 
 def test_registration_dialogs(user1_client, event):
-    """Registration and unregistration are opened by buttons and are dialogs."""
+    """The event page offers to register, then to unregister.
+
+    The dialogs themselves are tested with the React page."""
     page = user1_client.get(f"/collectives/{event.id}", follow_redirects=True).text
-    assert (
-        '<button type="button" class="button button-primary" data-dialog-open="self-register-dialog">'
-        in page
-    )
-    assert 'id="self-register-dialog" role="dialog" aria-modal="true"' in page
+    props = utils.load_event_page_props(page)
+    assert props["cardState"] == "open"
+    assert not props["canUnregister"]
 
     user1_client.post(f"/collectives/{event.id}/self_register", follow_redirects=True)
     page = user1_client.get(f"/collectives/{event.id}", follow_redirects=True).text
-    assert 'data-dialog-open="self-unregister-dialog"' in page
-    assert 'id="self-unregister-dialog" role="dialog" aria-modal="true"' in page
-    assert '<label for="self-unregister-reason">' in page
+    assert utils.load_event_page_props(page)["canUnregister"]
 
 
 def test_form_help_is_linked_to_field(client):

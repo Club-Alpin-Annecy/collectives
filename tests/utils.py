@@ -1,5 +1,7 @@
 """Module with various useful functions for tests."""
 
+import json
+
 from bs4 import BeautifulSoup
 
 
@@ -54,6 +56,44 @@ def load_data_from_form(text: str, form_id: str) -> dict:
         options = i.find_all("option", {"selected": True})
         values = [o["value"] for o in options]
         data[i.attrs["name"]] = values
+    return data
+
+
+def load_event_page_props(text: str) -> dict:
+    """Return the data given to the React event page.
+
+    :param text: raw HTML of the event page
+    :returns: the props of the EventPage island
+    """
+    soup = BeautifulSoup(text, features="lxml")
+    script = soup.select_one(
+        '[data-react-island="EventPage"] script[data-island-props]'
+    )
+    assert script is not None, "EventPage island props script missing"
+    return json.loads(script.string)
+
+
+def load_payment_choice_data(client, event) -> dict:
+    """Return the POST data of the price choice form of an event.
+
+    The form is no longer in the event page: the registration modal fetches it
+    from the payment-choices API, as this helper does.
+
+    :param client: logged in test client
+    :param event: event whose price choice form is loaded
+    :returns: the data the modal would post, with the pre-selected price
+    """
+    response = client.get(f"/api/event/{event.id}/payment-choices/")
+    form = response.get_json()["form"]
+    options = form["options"]
+    checked = [o for o in options if o["checked"]] or options
+    data = {
+        options[0]["name"]: checked[0]["value"],
+        form["acceptTermsName"]: "y",
+        form["submitName"]: form["submitLabel"],
+    }
+    if form["acceptGuideName"]:
+        data[form["acceptGuideName"]] = "y"
     return data
 
 

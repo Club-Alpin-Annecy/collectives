@@ -81,7 +81,7 @@ def test_paying_free_registration(user1_client, free_paying_event, enable_paymen
     )
     assert response.status_code == 200
 
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, free_paying_event)
     item = free_paying_event.payment_items[0]
     data["item_price"] = item.cheapest_price_for_user_now(user1_client.user).id
 
@@ -103,7 +103,7 @@ def test_payline_registration(user1_client, paying_event, payline_monkeypatch):
     )
     assert response.status_code == 200
 
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item = paying_event.payment_items[0]
     item_price = item.cheapest_price_for_user_now(user1_client.user)
     data["item_price"] = item_price.id
@@ -166,7 +166,7 @@ def test_helloasso_registration(user1_client, paying_event, helloasso_monkeypatc
     )
     assert response.status_code == 200
 
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item = paying_event.payment_items[0]
     item_price = item.cheapest_price_for_user_now(user1_client.user)
     data["item_price"] = item_price.id
@@ -214,7 +214,7 @@ def test_helloasso_mock_registration(user1_client, paying_event, helloasso_monke
     response = user1_client.get(
         f"/collectives/{paying_event.id}", follow_redirects=True
     )
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item_price = paying_event.payment_items[0].cheapest_price_for_user_now(
         user1_client.user
     )
@@ -248,7 +248,7 @@ def _start_helloasso_payment(client, event):
 
     :return: The response redirecting to HelloAsso, and the created payment"""
     response = client.get(f"/collectives/{event.id}", follow_redirects=True)
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(client, event)
     item_price = event.payment_items[0].cheapest_price_for_user_now(client.user)
     data["item_price"] = item_price.id
 
@@ -312,7 +312,7 @@ def test_payline_registration_unfinalized(
     )
     assert response.status_code == 200
 
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item = paying_event.payment_items[0]
     item_price = item.cheapest_price_for_user_now(user1_client.user)
     data["item_price"] = item_price.id
@@ -375,7 +375,7 @@ def test_payline_notify_unfinalized(
     response = user1_client.get(
         f"/collectives/{paying_event.id}", follow_redirects=True
     )
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item = paying_event.payment_items[0]
     data["item_price"] = item.cheapest_price_for_user_now(user1_client.user).id
     response = user1_client.post(
@@ -403,7 +403,7 @@ def _initiate_payline_payment(client, event):
     :return: The payment, still in progress
     """
     response = client.get(f"/collectives/{event.id}", follow_redirects=True)
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(client, event)
     item = event.payment_items[0]
     data["item_price"] = item.cheapest_price_for_user_now(client.user).id
     response = client.post(f"/collectives/{event.id}/self_register", data=data)
