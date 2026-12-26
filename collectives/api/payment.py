@@ -7,7 +7,7 @@ from flask_login import current_user
 from marshmallow import fields
 from sqlalchemy.orm import selectinload
 
-from collectives.api.common import blueprint, marshmallow
+from collectives.api.common import blueprint, marshmallow, pagination_args
 from collectives.api.schemas import EventSchema
 from collectives.models import Event, ItemPrice, Payment, PaymentItem, PaymentStatus, db
 from collectives.utils.access import payments_enabled, valid_user
@@ -211,8 +211,7 @@ def list_payments(event_id=None):
         if not current_user.is_accountant():
             return abort(403)
 
-    page = int(request.args.get("page"))
-    size = int(request.args.get("size"))
+    page, size = pagination_args(request.args, default_size=50)
     filters = {k: v for (k, v) in request.args.items() if k.startswith("filters")}
 
     result = extract_payments(event_id, page, size, filters)

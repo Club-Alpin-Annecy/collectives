@@ -8,7 +8,7 @@ from marshmallow import fields
 from sqlalchemy import and_, desc, or_
 from sqlalchemy.orm import aliased, selectinload
 
-from collectives.api.common import blueprint
+from collectives.api.common import blueprint, pagination_args
 from collectives.api.schemas import (
     BadgeSchema,
     RoleSchema,
@@ -197,8 +197,7 @@ def users():
         query = query.order_by(order)
 
     # Pagination block
-    page = int(request.args.get("page"))
-    size = int(request.args.get("size"))
+    page, size = pagination_args(request.args, default_size=50)
     paginated_users = query.paginate(page=page, per_page=size, error_out=False)
     # Deployments that do not enable Loxya get no trace of it, JSON included.
     exclude = () if loxya.feature_enabled() else LOXYA_FIELDS
@@ -335,23 +334,21 @@ def leaders():
         query = query.filter(query_filter)
 
     # Sorting
-    if "sorters[0][field]" in request.args:
-        sort_field = request.args.get("sorters[0][field]")
+    sortable_columns = {
+        "user.full_name": User.full_name(),
+        "activity_type.name": ActivityType.name,
+        "name": Role.role_id,
+    }
+    sort_column = sortable_columns.get(request.args.get("sorters[0][field]"))
+    if sort_column is not None:
         sort_dir = request.args.get("sorters[0][dir]")
-        if sort_field == "user.full_name":
-            sort_field = User.full_name()
-        elif sort_field == "activity_type.name":
-            sort_field = ActivityType.name
-        elif sort_field == "name":
-            sort_field = Role.role_id
-        order = desc(sort_field) if sort_dir == "desc" else sort_field
+        order = desc(sort_column) if sort_dir == "desc" else sort_column
         query = query.order_by(order)
     else:
         query = query.order_by(User.last_name, User.first_name, User.id)
 
     # Pagination (Tabulator expects 'page' and 'size')
-    page = int(request.args.get("page", 1))
-    size = int(request.args.get("size", 50))
+    page, size = pagination_args(request.args, default_size=50)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     response = LeaderRoleSchema(many=True).dump(paginated.items)
@@ -459,25 +456,24 @@ def badges():
         query = query.filter(query_filter)
 
     # Sorting
-    if "sorters[0][field]" in request.args:
-        sort_field = request.args.get("sorters[0][field]")
+    sortable_columns = {
+        "user.full_name": Recipient.full_name(),
+        "grantor.full_name": User.full_name(),
+        "activity_type.name": ActivityType.name,
+        "name": Badge.badge_id,
+        "level": Badge.level,
+        "expiration_date": Badge.expiration_date,
+    }
+    sort_column = sortable_columns.get(request.args.get("sorters[0][field]"))
+    if sort_column is not None:
         sort_dir = request.args.get("sorters[0][dir]")
-        if sort_field == "user.full_name":
-            sort_field = Recipient.full_name()
-        elif sort_field == "grantor.full_name":
-            sort_field = User.full_name()
-        elif sort_field == "activity_type.name":
-            sort_field = ActivityType.name
-        elif sort_field == "name":
-            sort_field = Badge.badge_id
-        order = desc(sort_field) if sort_dir == "desc" else sort_field
+        order = desc(sort_column) if sort_dir == "desc" else sort_column
         query = query.order_by(order)
     else:
         query = query.order_by(Recipient.last_name, Recipient.first_name, Recipient.id)
 
     # Pagination
-    page = int(request.args.get("page", 1))
-    size = int(request.args.get("size", 50))
+    page, size = pagination_args(request.args, default_size=50)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     response = UserBadgeSchema(many=True).dump(paginated.items)

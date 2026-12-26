@@ -10,7 +10,7 @@ from marshmallow import fields
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
-from collectives.api.common import blueprint, marshmallow
+from collectives.api.common import blueprint, marshmallow, pagination_args
 from collectives.api.schemas import EventSchema, UserIdentitySchema
 from collectives.models import (
     ActivityKind,
@@ -109,8 +109,7 @@ def events():
 
     :rtype: (string, int, dict)
     """
-    page = int(request.args.get("page", 0))
-    size = int(request.args.get("size", 25))
+    page, size = pagination_args(request.args, default_size=25)
 
     # Initialize query
     query = db.session.query(Event)

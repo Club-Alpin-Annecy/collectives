@@ -6,7 +6,7 @@ import flask
 from flask_login import current_user
 from marshmallow import fields
 
-from collectives.api.common import blueprint
+from collectives.api.common import blueprint, pagination_args
 from collectives.api.schemas import EventSchema
 from collectives.models import ActivityType, Event, EventType, db
 from collectives.utils.access import retex_enabled, user_is, valid_user
@@ -54,8 +54,7 @@ def mine():
     query = query.filter(Event.end < current_time())
     query = query.order_by(Event.end.desc())
 
-    page = int(flask.request.args.get("page", 1))
-    size = int(flask.request.args.get("size", 20))
+    page, size = pagination_args(flask.request.args, default_size=20)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     response = RetexEventSchema(many=True).dump(paginated.items)
@@ -93,8 +92,7 @@ def supervised():
     query = query.filter(Event.end < current_time())
     query = query.order_by(Event.end.desc())
 
-    page = int(flask.request.args.get("page", 1))
-    size = int(flask.request.args.get("size", 20))
+    page, size = pagination_args(flask.request.args, default_size=20)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     response = RetexEventSchema(many=True).dump(paginated.items)
