@@ -75,7 +75,9 @@ def test_export_creates_zip(stats_env):
     )
 
 
-def test_export_includes_all_non_cancelled_event_statuses(stats_env, draft_event, cancelled_event):
+def test_export_includes_all_non_cancelled_event_statuses(
+        stats_env, draft_event, cancelled_event
+    ):
     """Export includes draft/confirmed but excludes cancelled events."""
     export = DatabaseExportService(year=_current_year()).export()
     with zipfile.ZipFile(export.stream) as archive:
