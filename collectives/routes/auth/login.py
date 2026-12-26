@@ -163,7 +163,7 @@ def login():
     return redirect(next_page)
 
 
-@blueprint.route("/logout")
+@blueprint.route("/logout", methods=["POST"])
 @login_required
 def logout():
     """Route for logout user page."""

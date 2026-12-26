@@ -61,7 +61,7 @@ def logout(client):
     :param client: The flask app test_client.
     :returns: True if logout is succesfull
     :rtype: bool"""
-    response = client.get("/auth/logout")
+    response = client.post("/auth/logout")
     if response.status_code != 302:
         return False
     client.user = None
