@@ -86,31 +86,66 @@ def refuse_private_uploads():
         abort(404)
 
 
-def serve_documents_as_attachments(response):
-    """Make browsers download uploaded documents instead of displaying them.
+def _served_file_path():
+    """Path on disk of the static or uploaded file being requested.
 
-    Uploaded documents are served from the site's origin, both by Flask-Uploads
-    (``/_uploads/documents/``) and as static files. A browser displays some of
-    them itself (e.g. GPX files, served as XML) and would run the scripts they
-    contain, so every document other than a safe image is sent as an attachment.
-
-    :param response: The response about to be sent.
-    :type response: :py:class:`flask.Response`
-    :return: The same response, with ``Content-Disposition`` set if needed.
+    :return: The absolute path, or None if the request is not for such a file.
     """
     view_args = request.view_args or {}
     if request.endpoint == "static":
-        path = os.path.join(current_app.static_folder, view_args["filename"])
-    elif (
-        request.endpoint == "_uploads.uploaded_file"
-        and view_args["setname"] == documents.name
-    ):
-        path = documents.path(view_args["filename"])
+        folder = current_app.static_folder
+    elif request.endpoint == "_uploads.uploaded_file":
+        upload_set = current_app.upload_set_config.get(view_args["setname"])
+        if upload_set is None:
+            return None
+        folder = upload_set.destination
     else:
+        return None
+    return os.path.abspath(os.path.join(folder, view_args["filename"]))
+
+
+def _is_in_upload_set(path, upload_set):
+    """Whether a file is in the folder of an upload set.
+
+    :param path: Absolute path of the file.
+    :type path: string
+    :param upload_set: The upload set.
+    :type upload_set: :py:class:`flask_uploads.UploadSet`
+    :return: True if the file is below the folder of the upload set.
+    """
+    folder = os.path.abspath(upload_set.config.destination)
+    return path.startswith(folder + os.sep)
+
+
+def restrict_uploaded_files(response):
+    """Restrict what browsers may do with uploaded files.
+
+    Uploaded files are served from the site's origin, both by Flask-Uploads
+    (``/_uploads/``) and as static files.
+
+    A browser displays some documents itself (e.g. GPX files, served as XML) and
+    would run the scripts they contain, so every file of the documents folder other
+    than a safe image is sent as an attachment, whatever the URL serving it.
+
+    SVG images uploaded by technicians, such as the club logo, can contain scripts
+    too. They are sent with a ``sandbox`` policy, which prevents scripts from
+    running when the file is opened on its own, and does not affect its display
+    as an image in a page.
+
+    :param response: The response about to be sent.
+    :type response: :py:class:`flask.Response`
+    :return: The same response, with headers added if needed.
+    """
+    path = _served_file_path()
+    if path is None:
         return response
 
-    documents_folder = os.path.abspath(documents.config.destination)
-    if not os.path.abspath(path).startswith(documents_folder + os.sep):
+    if response.mimetype == "image/svg+xml" and _is_in_upload_set(
+        path, technician.upload
+    ):
+        response.headers["Content-Security-Policy"] = "sandbox"
+
+    if not _is_in_upload_set(path, documents):
         return response
 
     extension = os.path.splitext(path)[1][1:].lower()
@@ -189,7 +224,7 @@ def create_app(config_filename="config.py", extra_config=None):
 
     app.context_processor(jinja.helpers_processor)
     app.after_request(set_security_headers)
-    app.after_request(serve_documents_as_attachments)
+    app.after_request(restrict_uploaded_files)
     app.before_request(refuse_private_uploads)
 
     _migrate = Migrate(app, models.db)

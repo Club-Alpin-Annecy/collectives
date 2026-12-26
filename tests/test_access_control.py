@@ -142,6 +142,108 @@ def test_login_next_local_redirect(client, user1):
     assert response.headers["Location"].endswith("/collectives/")
 
 
+SVG_LOGO = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+    '<rect width="10" height="10"/></svg>'
+)
+
+
+@pytest.fixture
+def tech_files(app):
+    """A logo in each format in the folder of the files uploaded by technicians."""
+    folder = os.path.join(app.config["UPLOADED_TECH_DEST"], "test_logo")
+    os.makedirs(folder, exist_ok=True)
+    for name in ("logo.svg", "LOGO2.SVG"):
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
+            file.write(SVG_LOGO)
+    Image.new("RGB", (10, 10)).save(os.path.join(folder, "logo.png"))
+    yield "test_logo"
+    shutil.rmtree(folder)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/static/uploads/tech/{}/logo.svg",
+        "/static/uploads/tech/{}/LOGO2.SVG",
+        "/_uploads/tech/{}/logo.svg",
+        "/_uploads/photos/tech/{}/logo.svg",
+    ],
+)
+def test_uploaded_site_svg_is_sandboxed(client, tech_files, url):
+    """SVG files uploaded by technicians are displayed, but cannot run scripts."""
+    response = client.get(url.format(tech_files))
+
+    assert response.status_code == 200
+    assert response.mimetype == "image/svg+xml"
+    assert response.headers["Content-Security-Policy"] == "sandbox"
+    assert not response.headers.get("Content-Disposition", "").startswith("attachment")
+    response.close()
+
+
+def test_other_site_files_are_not_sandboxed(client, tech_files):
+    """The bundled logo and other uploaded site files are served as before."""
+    for url in (f"/static/uploads/tech/{tech_files}/logo.png", "/static/caf/logo.svg"):
+        response = client.get(url)
+        assert response.status_code == 200
+        assert "Content-Security-Policy" not in response.headers
+        response.close()
+
+
+@pytest.fixture
+def served_files(app):
+    """A document, an event photo and an avatar in their upload folders."""
+    paths = {
+        "document": os.path.join(app.config["UPLOADED_DOCUMENTS_DEST"], "test.gpx"),
+        "photo": os.path.join(app.config["UPLOADED_PHOTOS_DEST"], "test_photo.png"),
+        "avatar": os.path.join(app.config["UPLOADED_AVATARS_DEST"], "test_avatar.png"),
+    }
+    for path in paths.values():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(paths["document"], "w", encoding="utf-8") as file:
+        file.write("<gpx/>")
+    Image.new("RGB", (10, 10)).save(paths["photo"])
+    Image.new("RGB", (10, 10)).save(paths["avatar"])
+    yield
+    for path in paths.values():
+        os.remove(path)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/_uploads/documents/test.gpx",
+        "/static/uploads/documents/test.gpx",
+        "/_uploads/photos/documents/test.gpx",
+    ],
+)
+def test_document_is_an_attachment_from_any_url(client, served_files, url):
+    """A document is downloaded, whatever the URL serving it."""
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert response.headers["Content-Disposition"].startswith("attachment")
+    response.close()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/_uploads/photos/test_photo.png",
+        "/static/uploads/test_photo.png",
+        "/_uploads/avatars/test_avatar.png",
+        "/static/uploads/avatars/test_avatar.png",
+    ],
+)
+def test_photos_and_avatars_are_displayed(client, served_files, url):
+    """Event photos and avatars are displayed by the browser."""
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert not response.headers.get("Content-Disposition", "").startswith("attachment")
+    response.close()
+
+
 def test_security_headers(client):
     """Defensive headers are present on every response."""
     response = client.get("/collectives/")
