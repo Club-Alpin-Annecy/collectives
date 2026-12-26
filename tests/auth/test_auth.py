@@ -1,5 +1,6 @@
 """ " Testing authentication"""
 
+import re
 from datetime import datetime
 
 from collectives.models import db
@@ -45,6 +46,30 @@ def test_spam_protection(client, user1):
         "/auth/login", data={"login": user1.mail, "password": user.PASSWORD}
     )
     assert response.location == "/"
+
+
+def test_logout(user1_client):
+    """Logout is only done by a POST request."""
+    response = user1_client.get("/auth/logout")
+    assert response.status_code == 405
+    assert 'action="/auth/logout"' in user1_client.get("/collectives/").text
+
+    response = user1_client.post("/auth/logout")
+    assert response.location == "/auth/login"
+    assert 'action="/auth/logout"' not in user1_client.get("/collectives/").text
+
+
+def test_logout_expired_page(app, user1_client):
+    """A logout refused for lack of a valid CSRF token is explained to the user."""
+    app.config["WTF_CSRF_ENABLED"] = True
+
+    response = user1_client.post("/auth/logout", follow_redirects=True)
+    assert response.history[0].location == "/"
+    assert "veuillez vous déconnecter à nouveau" in response.text
+
+    token = re.search(r'name="csrf_token" value="([^"]+)"', response.text).group(1)
+    response = user1_client.post("/auth/logout", data={"csrf_token": token})
+    assert response.location == "/auth/login"
 
 
 def test_login_same_email_different_pwd(client, app, user1, user101_same_email):

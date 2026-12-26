@@ -172,9 +172,12 @@
                             </li>
                             {% endif %}
                             <li class="menu-dropdown-item">
-                                <a href="{{ url_for('auth.logout') }}" title="Déconnexion" class="menu-dropdown-item-link">
-                                    <img src="{{ url_for('static', filename='img/icon/ionicon/md-log-out.svg') }}"  class="legacy-icon" alt="Déconnexion" /> Déconnexion
-                                </a>
+                                <form action="{{ url_for('auth.logout') }}" method="post">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                    <button type="submit" title="Déconnexion" class="menu-dropdown-item-link">
+                                        <img src="{{ url_for('static', filename='img/icon/ionicon/md-log-out.svg') }}" class="legacy-icon" alt="Déconnexion" /> Déconnexion
+                                    </button>
+                                </form>
                             </li>
                         </ul>
                     </div>

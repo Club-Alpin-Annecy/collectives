@@ -58,6 +58,26 @@
     }
 
 
+    // Entries that change something are submit buttons: make them look like links
+    button.menu-dropdown-item-link {
+        display: block;
+        width: 100%;
+        margin: 0;
+        border: none;
+        background: none;
+        font-family: inherit;
+        font-size: inherit;
+        line-height: inherit;
+        // Same colours as the links, see base/typography.scss
+        color: darken($color-blue-secondary-dark, 5%);
+        transition: all .2s ease-in-out;
+        text-align: left;
+        cursor: pointer;
+        &:hover {
+            color: darken($color-blue-secondary-dark, 15%);
+        }
+    }
+
     &.menu-dropdown-right {
         .menu-dropdown-container {
             right: 0px;
