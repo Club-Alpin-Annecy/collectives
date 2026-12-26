@@ -12,6 +12,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
+from collectives.models.configuration import Configuration
 from collectives.models.upload import UploadedFile
 from tests import fixtures
 
@@ -190,3 +191,47 @@ def test_private_assets_never_served(app, client, admin_user):
             assert b"secret" not in response.data
     finally:
         shutil.rmtree(item_folder)
+
+
+PAYMENT_PAGES = (
+    "/payment/list",
+    "/payment/pending",
+    "/payment/event/{event_id}/edit_prices",
+)
+"""Pages of the payment blueprint an administrator can open."""
+
+PAYMENT_API = (
+    "/api/payments/list?page=1&size=10",
+    "/api/payments/{event_id}/list?page=1&size=10",
+    "/api/payments/my/Initiated",
+)
+"""Payment API endpoints an administrator can read."""
+
+
+# The administrator has every role, so only the payment switch can refuse access
+def test_payments_disabled_blocks_routes_and_api(admin_client, paying_event):
+    """When payments are disabled, pages redirect and the API returns 403."""
+    assert Configuration.PAYMENT_ENABLED == "Aucune"
+
+    for path in PAYMENT_PAGES:
+        response = admin_client.get(path.format(event_id=paying_event.id))
+        assert response.status_code == 302
+        assert response.location == "/collectives/"
+
+    for path in ("/payment/process", "/payment/cancel", "/payment/notify"):
+        response = admin_client.get(path)
+        assert response.status_code == 302
+        assert response.location == "/collectives/"
+
+    for path in (*PAYMENT_API, "/api/event/{event_id}/prices"):
+        response = admin_client.get(path.format(event_id=paying_event.id))
+        assert response.status_code == 403
+
+
+def test_payments_enabled_allows_routes_and_api(
+    admin_client, enable_payment, paying_event
+):
+    """When payments are enabled, the payment pages and API are reachable."""
+    for path in PAYMENT_PAGES + PAYMENT_API:
+        response = admin_client.get(path.format(event_id=paying_event.id))
+        assert response.status_code == 200, path
