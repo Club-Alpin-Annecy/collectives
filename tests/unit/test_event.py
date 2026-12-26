@@ -7,7 +7,10 @@ from collectives.models import (
     ActivityType,
     Event,
     ItemPrice,
+    Payment,
+    PaymentStatus,
     Registration,
+    RegistrationCardState,
     RegistrationLevels,
     RegistrationStatus,
     RoleIds,
@@ -15,6 +18,7 @@ from collectives.models import (
     db,
 )
 from collectives.models.user_group import GroupRoleCondition, UserGroup
+from collectives.routes.auth.utils import UnauthenticatedUserMixin
 from collectives.routes.event import update_waiting_list
 from collectives.utils.time import current_time
 from tests.fixtures.user import promote_to_leader
@@ -282,3 +286,338 @@ def test_paying_event_waiting_list_update(
 
     assert reg_u1.status == RegistrationStatus.Waiting
     assert reg_president.status == RegistrationStatus.PaymentPending
+
+
+# --- RegistrationCardState unit tests (one per state) ---
+
+
+def _open_event(event: Event) -> datetime.datetime:
+    """Configure event registration window to be open around now."""
+    now = current_time()
+    event.registration_open_time = now - datetime.timedelta(days=2)
+    event.registration_close_time = now + datetime.timedelta(days=2)
+    event.start = now + datetime.timedelta(days=5)
+    event.end = now + datetime.timedelta(days=6)
+    event.num_slots = 5
+    event.num_online_slots = 5
+    event.num_waiting_list = 0
+    return now
+
+
+def test_card_state_no_online_registration(event, user1):
+    """No online slots and no waiting list yields NoOnlineRegistration."""
+    now = _open_event(event)
+    event.num_online_slots = 0
+    event.num_waiting_list = 0
+    assert (
+        event.registration_card_state(user1, now)
+        == RegistrationCardState.NoOnlineRegistration
+    )
+
+    event.num_online_slots = 5
+    event.registration_open_time = None
+    assert (
+        event.registration_card_state(user1, now)
+        == RegistrationCardState.NoOnlineRegistration
+    )
+
+
+def test_card_state_not_yet_open(event, user1):
+    """Before registration_open_time yields NotYetOpen."""
+    now = _open_event(event)
+    event.registration_open_time = now + datetime.timedelta(days=1)
+    assert event.registration_card_state(user1, now) == RegistrationCardState.NotYetOpen
+
+
+def test_card_state_open(event, user1):
+    """Eligible member on an open event yields Open."""
+    now = _open_event(event)
+    assert event.registration_card_state(user1, now) == RegistrationCardState.Open
+
+
+def test_card_state_online_quota_reached(event, user1, user2):
+    """Online slots full while total slots remain and no waiting list yields OnlineQuotaReached."""
+    now = _open_event(event)
+    event.num_slots = 3
+    event.num_online_slots = 1
+    event.num_waiting_list = 0
+    event.registrations.append(
+        Registration(
+            user=user2,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert (
+        event.registration_card_state(user1, now)
+        == RegistrationCardState.OnlineQuotaReached
+    )
+
+
+def test_card_state_waiting_list_only(event, user1):
+    """Zero online slots with open waiting list yields WaitingListOnly."""
+    now = _open_event(event)
+    event.num_online_slots = 0
+    event.num_waiting_list = 2
+    assert (
+        event.registration_card_state(user1, now)
+        == RegistrationCardState.WaitingListOnly
+    )
+
+
+def test_card_state_full_waiting_list_open(event, user1, user2):
+    """Full online slots with available waiting list yields FullWaitingListOpen."""
+    now = _open_event(event)
+    event.num_slots = 1
+    event.num_online_slots = 1
+    event.num_waiting_list = 2
+    event.registrations.append(
+        Registration(
+            user=user2,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert (
+        event.registration_card_state(user1, now)
+        == RegistrationCardState.FullWaitingListOpen
+    )
+
+
+def test_card_state_full(event, user1, user2, user3):
+    """Full event with no free waiting list slots yields Full."""
+    now = _open_event(event)
+    event.num_slots = 1
+    event.num_online_slots = 1
+    event.num_waiting_list = 1
+    event.registrations.append(
+        Registration(
+            user=user2,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    event.registrations.append(
+        Registration(
+            user=user3,
+            status=RegistrationStatus.Waiting,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert event.registration_card_state(user1, now) == RegistrationCardState.Full
+
+
+def test_card_state_closed(event, user1):
+    """After registration_close_time but before event end yields Closed."""
+    now = _open_event(event)
+    event.registration_close_time = now - datetime.timedelta(hours=1)
+    assert event.registration_card_state(user1, now) == RegistrationCardState.Closed
+
+
+def test_card_state_not_authenticated(event):
+    """Unauthenticated visitor yields NotAuthenticated."""
+    now = _open_event(event)
+    anon = UnauthenticatedUserMixin()
+    assert (
+        event.registration_card_state(anon, now)
+        == RegistrationCardState.NotAuthenticated
+    )
+
+
+def test_card_state_missing_phone(event, user1):
+    """Invalid user or emergency phone yields MissingPhone."""
+    now = _open_event(event)
+    user1.phone = "invalid"
+    assert (
+        event.registration_card_state(user1, now) == RegistrationCardState.MissingPhone
+    )
+
+
+def test_card_state_conditions_not_met(youth_event, user1):
+    """Adult user on youth event yields ConditionsNotMet."""
+    now = _open_event(youth_event)
+    assert (
+        youth_event.registration_card_state(user1, now)
+        == RegistrationCardState.ConditionsNotMet
+    )
+
+
+def test_card_state_suspended(event, user_with_valid_suspended_badge):
+    """Suspended user yields Suspended."""
+    now = _open_event(event)
+    assert (
+        event.registration_card_state(user_with_valid_suspended_badge, now)
+        == RegistrationCardState.Suspended
+    )
+
+
+def test_card_state_no_applicable_price(paying_event, user1):
+    """Paying event where no price matches the user yields NoApplicablePrice."""
+    now = _open_event(paying_event)
+    for item in paying_event.payment_items:
+        for price in item.prices:
+            group = UserGroup()
+            group.role_conditions.append(GroupRoleCondition(role_id=RoleIds.President))
+            price.user_group = group
+    db.session.commit()
+    assert (
+        paying_event.registration_card_state(user1, now)
+        == RegistrationCardState.NoApplicablePrice
+    )
+
+
+def test_card_state_is_leader(event, leader_user):
+    """Leader of the event yields IsLeader."""
+    now = _open_event(event)
+    assert (
+        event.registration_card_state(leader_user, now)
+        == RegistrationCardState.IsLeader
+    )
+
+
+def test_card_state_registered(event1_with_reg, user1):
+    """Active normal registration yields Registered."""
+    now = _open_event(event1_with_reg)
+    assert (
+        event1_with_reg.registration_card_state(user1, now)
+        == RegistrationCardState.Registered
+    )
+
+
+def test_card_state_payment_to_choose(paying_event, user1):
+    """PaymentPending registration with no unsettled payment yields PaymentToChoose."""
+    now = _open_event(paying_event)
+    paying_event.registrations.append(
+        Registration(
+            user=user1,
+            status=RegistrationStatus.PaymentPending,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert (
+        paying_event.registration_card_state(user1, now)
+        == RegistrationCardState.PaymentToChoose
+    )
+
+
+def test_card_state_payment_pending(paying_event, user1, enable_payment):  # pylint: disable=unused-argument
+    """PaymentPending registration with an unsettled payment yields PaymentPending."""
+    now = _open_event(paying_event)
+    reg = Registration(
+        user=user1,
+        status=RegistrationStatus.PaymentPending,
+        level=RegistrationLevels.Normal,
+    )
+    db.session.add(reg)
+    paying_event.registrations.append(reg)
+    db.session.commit()
+    payment = Payment(
+        buyer=user1,
+        item_price=paying_event.payment_items[0].prices[0],
+        registration=reg,
+    )
+    payment.status = PaymentStatus.Initiated
+    db.session.add(payment)
+    db.session.commit()
+    assert (
+        paying_event.registration_card_state(user1, now)
+        == RegistrationCardState.PaymentPending
+    )
+
+
+def test_card_state_waiting(event1_with_reg_waiting_list, user3):
+    """Waiting list registration yields Waiting."""
+    now = _open_event(event1_with_reg_waiting_list)
+    assert (
+        event1_with_reg_waiting_list.registration_card_state(user3, now)
+        == RegistrationCardState.Waiting
+    )
+
+
+def test_card_state_license_renewal(event, extranet_user):
+    """Registered user whose license expires before event end yields LicenseRenewal."""
+    now = _open_event(event)
+    extranet_user.license_expiry_date = datetime.date.today() - datetime.timedelta(
+        days=1
+    )
+    event.registrations.append(
+        Registration(
+            user=extranet_user,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert (
+        event.registration_card_state(extranet_user, now)
+        == RegistrationCardState.LicenseRenewal
+    )
+
+
+def test_card_state_co_leader(event, user1):
+    """Active CoLeader registration yields CoLeader."""
+    now = _open_event(event)
+    event.registrations.append(
+        Registration(
+            user=user1,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.CoLeader,
+        )
+    )
+    db.session.commit()
+    assert event.registration_card_state(user1, now) == RegistrationCardState.CoLeader
+
+
+def test_card_state_rejected(event, user1):
+    """Rejected registration yields Rejected."""
+    now = _open_event(event)
+    event.registrations.append(
+        Registration(
+            user=user1,
+            status=RegistrationStatus.Rejected,
+            level=RegistrationLevels.Normal,
+        )
+    )
+    db.session.commit()
+    assert event.registration_card_state(user1, now) == RegistrationCardState.Rejected
+
+
+def test_card_state_unregistered(event, user1):
+    """SelfUnregistered or LateSelfUnregistered yields Unregistered."""
+    now = _open_event(event)
+    reg = Registration(
+        user=user1,
+        status=RegistrationStatus.SelfUnregistered,
+        level=RegistrationLevels.Normal,
+    )
+    db.session.add(reg)
+    event.registrations.append(reg)
+    db.session.commit()
+    assert (
+        event.registration_card_state(user1, now) == RegistrationCardState.Unregistered
+    )
+
+    reg.status = RegistrationStatus.LateSelfUnregistered
+    db.session.commit()
+    assert (
+        event.registration_card_state(user1, now) == RegistrationCardState.Unregistered
+    )
+
+
+def test_card_state_cancelled(cancelled_event, user1):
+    """Cancelled event yields Cancelled for non-registered user."""
+    now = current_time()
+    assert (
+        cancelled_event.registration_card_state(user1, now)
+        == RegistrationCardState.Cancelled
+    )
+
+
+def test_card_state_past(past_event, user1):
+    """Past event yields Past for non-registered user."""
+    now = current_time()
+    assert past_event.registration_card_state(user1, now) == RegistrationCardState.Past

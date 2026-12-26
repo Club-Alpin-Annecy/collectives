@@ -231,6 +231,29 @@ def format_date_range(start, end, short=True):
     return f"du {format_date(start, short)} au {format_date(end, short)}"
 
 
+def format_duration(start: datetime, end: datetime) -> str:
+    """Format an event duration in French for display (e.g. "30 min", "3 h", "1 journée", "2 jours").
+
+    :param start: Start datetime.
+    :param end: End datetime.
+    :return: Human-readable French duration.
+    """
+    if start >= end:
+        return "1 journée"
+    if start.date() == end.date():
+        minutes = int((end - start).total_seconds() // 60)
+        if minutes >= 300:
+            return "1 journée"
+        if minutes < 60:
+            return f"{minutes} min"
+        hours, rem = divmod(minutes, 60)
+        if rem == 0:
+            return f"{hours} h"
+        return f"{hours} h {rem:02d}"
+    days = (end.date() - start.date()).days + 1
+    return f"{days} jours"
+
+
 def server_local_time():
     """Alias of :py:func:`current_time`"""
     return current_time()

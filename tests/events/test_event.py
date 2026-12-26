@@ -1,12 +1,16 @@
 """Event actions tests."""
 
+import json
 import re
 from datetime import datetime, timedelta
 from io import BytesIO
+from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from bs4 import BeautifulSoup
 from flask import url_for
 from openpyxl import load_workbook
+from PIL import Image
 
 from collectives.models import (
     ActivityType,
@@ -16,6 +20,8 @@ from collectives.models import (
     Payment,
     Question,
     QuestionType,
+    Registration,
+    RegistrationLevels,
     RegistrationStatus,
     RoleIds,
     db,
@@ -23,6 +29,7 @@ from collectives.models import (
 from collectives.models.user_group import GroupEventCondition, UserGroup
 from collectives.utils.time import current_time
 from tests import utils
+from tests.fixtures.client import login, logout
 from tests.fixtures.user import promote_user
 from tests.mock.config import configuration_override
 
@@ -235,6 +242,55 @@ def test_crawler(client, event):
     assert "preview" not in response.headers["Location"]
 
 
+@pytest.mark.parametrize(
+    "size,orientation,shown,phone,screen",
+    [
+        ((1600, 900), None, (1600, 900), (800, 450), (1600, 900)),
+        ((600, 400), None, (600, 400), (600, 400), (600, 400)),
+        ((3000, 1000), None, (3000, 1000), (800, 266), (1920, 640)),
+        # Turned by the camera
+        ((1600, 1200), 6, (1200, 1600), (800, 1066), (1200, 1600)),
+        ((1600, 1200), 8, (1200, 1600), (800, 1066), (1200, 1600)),
+        ((1600, 1200), 3, (1600, 1200), (800, 600), (1600, 1200)),
+    ],
+)
+def test_event_page_photo(
+    user1_client, event, app, tmp_path, size, orientation, shown, phone, screen
+):
+    """Test the size of the cover photo and of the files served for it."""
+    app.upload_set_config["photos"].destination = str(tmp_path)
+    app.config["IMAGES_PATH"] = [str(tmp_path)]
+    app.config["IMAGES_CACHE"] = str(tmp_path / "cache")
+    # A red top left corner, to see which way up the photo is
+    image = Image.new("RGB", size, "white")
+    image.paste("red", (0, 0, size[0] // 4, size[1] // 4))
+    exif = Image.Exif()
+    if orientation:
+        exif[0x0112] = orientation
+    image.save(tmp_path / "cover.jpg", exif=exif)
+    event.photo = "cover.jpg"
+    db.session.commit()
+
+    response = user1_client.get(f"/collectives/{event.id}", follow_redirects=True)
+    soup = BeautifulSoup(response.text, features="lxml")
+    island = soup.select_one('[data-react-island="EventPage"] script')
+    props = json.loads(island.string)
+
+    def served(url):
+        return Image.open(BytesIO(user1_client.get(url).data))
+
+    assert (props["photoWidth"], props["photoHeight"]) == shown
+    assert served(props["photoPhoneUrl"]).size == phone
+    result = served(props["photoUrl"])
+    assert result.size == screen
+    corners = {None: (0, 0), 3: (1, 1), 6: (1, 0), 8: (0, 1)}
+    x, y = corners[orientation]
+    red = result.convert("RGB").getpixel(
+        (x * (result.width - 3) + 1, y * (result.height - 3) + 1)
+    )
+    assert red[0] > 200 and red[1] < 60
+
+
 def test_event_creation(leader_client):
     """Test regular event creation by a leader"""
     response = leader_client.get("/collectives/add")
@@ -275,11 +331,32 @@ def test_event_creation(leader_client):
     response = leader_client.post("/collectives/add", data=data, follow_redirects=True)
     assert response.status_code == 200
     assert "collectives/add" not in response.request.path
-    assert data["title"] in response.text
-    assert f"Inscrits 0 / {data['num_slots']}" in response.text
-    assert "Alpinisme" in response.text
-    assert "Handicaf" in response.text
-    assert "<strong>Lorem ipsum</strong>" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert props["title"] == data["title"]
+    assert props["takenSlots"] == 0
+    assert props["numSlots"] == int(data["num_slots"])
+    assert "Alpinisme" in [icon["title"] for icon in props["activityIcons"]]
+    assert any(t["title"] == "Handicaf" for t in props["tags"])
+    assert "<strong>Lorem ipsum</strong>" in props["renderedDescription"]
+
+
+def test_event_displays_description_and_prices(user1_client, paying_event):
+    """Test that description and enabled prices are serialized for the EventPage island."""
+    response = user1_client.get(
+        f"/collectives/{paying_event.id}", follow_redirects=True
+    )
+    assert response.status_code == 200
+    props = utils.load_event_page_props(response.text)
+    assert paying_event.rendered_description == props["renderedDescription"]
+    assert "Lorem ipsum" in props["renderedDescription"]
+    expected_prices = [
+        (item.title, price.title)
+        for item in paying_event.payment_items
+        for price in item.prices
+        if price.enabled
+    ]
+    actual_prices = [(p["itemTitle"], p["priceTitle"]) for p in props["prices"]]
+    assert actual_prices == expected_prices
 
 
 def test_draft_event_notification_sent_by_default(
@@ -416,7 +493,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "Annulée" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert props["statusBadge"]["label"] == "Annulée"
 
     data["status"] = int(EventStatus.Pending)
     response = leader_client.post(
@@ -426,7 +504,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "En attente" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert props["statusBadge"]["label"] == "En attente"
 
     data["description"] = "New **description** for you"
     response = leader_client.post(
@@ -436,7 +515,8 @@ def test_event_modification(event, leader_client):
     assert f"collectives/{event.id}-" in response.request.path, (
         "There is an error in request"
     )
-    assert "New <strong>description</strong> for you" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert "New <strong>description</strong> for you" in props["renderedDescription"]
 
 
 def test_draft_to_confirmed_sends_notification_with_config(
@@ -713,7 +793,8 @@ def test_event_license_seniority_restriction(event, leader_client):
         f"/collectives/{event.id}/edit", data=data, follow_redirects=True
     )
     assert response.status_code == 200
-    assert "nouveaux adhérents de la saison" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert "nouveaux adhérents de la saison" in props["conditions"]["userGroupTextHtml"]
 
     db.session.refresh(event)
     conditions = event.user_group.license_seniority_conditions
@@ -756,3 +837,97 @@ def test_event_license_seniority_restriction(event, leader_client):
     assert response.status_code == 200
     db.session.refresh(event)
     assert event.user_group is None or not event.user_group.has_conditions()
+
+
+def test_event_index_react_island(user1_client):
+    """Test that the events homepage mounts the EventList React island with props."""
+    response = user1_client.get("/collectives/")
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.text, "html.parser")
+    island = soup.find(attrs={"data-react-island": "EventList"})
+    assert island is not None
+    props_script = island.find("script", attrs={"data-island-props": True})
+    assert props_script is not None
+    assert "activityGroups" in props_script.text
+    assert "eventTypes" in props_script.text
+    assert "eventTags" in props_script.text
+
+
+def test_registration_countdown(client, user1, user2, leader_user, event):
+    """Test countdownSeconds prop before registrations open."""
+    event.visibility = EventVisibility.External
+    event.registration_open_time = current_time() + timedelta(minutes=10)
+    db.session.commit()
+
+    # Unauthenticated visitor never gets a countdown or reload
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert utils.load_event_page_props(response.text)["countdownSeconds"] is None
+
+    # Leader never gets a countdown or reload
+    login(client, leader_user)
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert utils.load_event_page_props(response.text)["countdownSeconds"] is None
+
+    # Eligible authenticated member within 24h sees the countdown
+    login(client, user1)
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    props = utils.load_event_page_props(response.text)
+    assert props["cardState"] == "not_yet_open"
+    assert props["countdownSeconds"] is not None
+    assert 0 < props["countdownSeconds"] <= 600
+    # The page is not reloaded at opening: the island needs the state to switch to
+    assert props["cardStateAtOpening"] == "open"
+
+    # Same, but the event is full at opening: the member can join the waiting list
+    event.num_slots = 1
+    event.num_online_slots = 1
+    event.num_waiting_list = 5
+    event.registrations.append(
+        Registration(
+            user_id=user2.id,
+            status=RegistrationStatus.Active,
+            level=RegistrationLevels.Normal,
+            is_self=True,
+        )
+    )
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    props = utils.load_event_page_props(response.text)
+    assert props["cardState"] == "not_yet_open"
+    assert props["cardStateAtOpening"] == "full_waiting_list_open"
+
+    # No countdown when registrations open in more than 24 hours
+    event.registration_open_time = current_time() + timedelta(days=2)
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert utils.load_event_page_props(response.text)["countdownSeconds"] is None
+    assert utils.load_event_page_props(response.text)["cardStateAtOpening"] is None
+
+    # Ineligible member (missing phone) never gets a countdown or reload
+    event.registration_open_time = current_time() + timedelta(minutes=10)
+    user1.phone = None
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}-x")
+    assert response.status_code == 200
+    assert utils.load_event_page_props(response.text)["countdownSeconds"] is None
+    logout(client)
+
+
+def test_paid_event_page_leaves_prices_to_the_modal(
+    client, user1, paying_event, enable_payment
+):
+    """The page of an open paid event does not embed the prices of the modal."""
+    login(client, user1)
+    response = client.get(f"/collectives/{paying_event.id}-x")
+    assert response.status_code == 200
+    props = utils.load_event_page_props(response.text)
+    assert props["cardState"] == "open"
+    assert props["paymentChoiceForm"] is None
+    assert (
+        props["paymentChoicesUrl"] == f"/api/event/{paying_event.id}/payment-choices/"
+    )
+    logout(client)
