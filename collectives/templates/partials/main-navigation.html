@@ -181,9 +181,13 @@
                 </nav>
             {% else %}
                 <div>
-                    <a href="{{ url_for('auth.login') }}" class="button button-secondary">
-                        <img src="{{ url_for('static', filename='img/icon/ionicon/md-unlock.svg') }}" class="legacy-icon" /> Se connecter
-                    </a>
+                    {% if header_action and header_action|trim %}
+                        {{ header_action|safe }}
+                    {% else %}
+                        <a href="{{ url_for('auth.login') }}" class="button button-secondary">
+                            <img src="{{ url_for('static', filename='img/icon/ionicon/md-unlock.svg') }}" class="legacy-icon" /> Se connecter
+                        </a>
+                    {% endif %}
                 </div>
             {% endif %}
         </div>

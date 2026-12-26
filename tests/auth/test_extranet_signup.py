@@ -77,6 +77,15 @@ def test_create_account(client, extranet_monkeypatch):
         db.session.commit()
 
 
+def _all_signup_errors(response_text: str) -> list[str]:
+    """Collect field errors and genericError from the AuthSignup island props."""
+    props = utils.load_island_props(response_text, "AuthSignup")
+    errors = [err for field in props["form"]["fields"] for err in field["errors"]]
+    if props["form"]["genericError"]:
+        errors.append(props["form"]["genericError"])
+    return errors
+
+
 def test_wrong_create_account(client, extranet_monkeypatch):
     """Test valid account creation."""
 
@@ -88,7 +97,7 @@ def test_wrong_create_account(client, extranet_monkeypatch):
     }
     response = client.post("/auth/signup", data=data)
     assert response.status_code == 200
-    assert "flash-error" in response.text
+    assert _all_signup_errors(response.text)
 
     # wrong email
     data = {
@@ -98,7 +107,7 @@ def test_wrong_create_account(client, extranet_monkeypatch):
     }
     response = client.post("/auth/signup", data=data)
     assert response.status_code == 200
-    assert "flash-error" in response.text
+    assert _all_signup_errors(response.text)
 
     # license from other club
     data = {
@@ -108,8 +117,8 @@ def test_wrong_create_account(client, extranet_monkeypatch):
     }
     response = client.post("/auth/signup", data=data)
     assert response.status_code == 200
-    assert "flash-error" in response.text
-    assert "licence doit contenir" in response.text
+    errors = _all_signup_errors(response.text)
+    assert any("licence doit contenir" in err for err in errors)
 
 
 def test_signup_licence_nocheck(client, extranet_monkeypatch):
@@ -142,7 +151,7 @@ def test_signup_licence_check_wrong_club(client, extranet_monkeypatch):
     }
     response = client.post("/auth/signup", data=data)
     assert response.status_code == 200
-    assert "flash-error" in response.text
+    assert _all_signup_errors(response.text)
 
 
 def test_extranet_password_rescue(
@@ -265,7 +274,7 @@ def test_extranet_duplicate_signup(
         "date_of_birth": extranet_user.date_of_birth,
     }
     response = client.post("/auth/signup", data=data)
-    assert len(utils.get_form_errors(response.text)) >= 1
+    assert len(_all_signup_errors(response.text)) >= 1
 
 
 def test_extranet_same_email_signup(
@@ -279,4 +288,81 @@ def test_extranet_same_email_signup(
         "date_of_birth": extranet_user.date_of_birth,
     }
     response = client.post("/auth/signup", data=data)
-    assert len(utils.get_form_errors(response.text)) == 0
+    assert response.status_code == 302
+
+
+def test_signup_and_recover_island_props(client, extranet_monkeypatch):
+    """Signup and recover pages expose expected AuthSignup island props."""
+    signup_resp = client.get("/auth/signup")
+    assert signup_resp.status_code == 200
+    assert "Se connecter" in signup_resp.text
+    props = utils.load_island_props(signup_resp.text, "AuthSignup")
+    assert props["mode"] == "extranet-signup"
+    assert props["form"]["submitLabel"] == "Créer le compte"
+    assert props["urls"]["legal"] == "/legal"
+    license_field = next(f for f in props["form"]["fields"] if f["name"] == "license")
+    assert license_field["inputMode"] == "numeric"
+
+    recover_resp = client.get("/auth/recover")
+    assert recover_resp.status_code == 200
+    recover_props = utils.load_island_props(recover_resp.text, "AuthSignup")
+    assert recover_props["mode"] == "recover"
+    assert recover_props["title"] == "Récupérer mon compte"
+    assert recover_props["form"]["submitLabel"] == "Récupérer le compte"
+
+    # Unknown account in recover mode sets errorMustActivate
+    missing_resp = client.post(
+        "/auth/recover",
+        data={
+            "mail": VALID_USER_EMAIL,
+            "license": VALID_LICENSE,
+            "date_of_birth": mock.extranet.VALID_USER_DOB,
+        },
+    )
+    missing_props = utils.load_island_props(missing_resp.text, "AuthSignup")
+    assert missing_props["errorMustActivate"] is True
+
+
+def test_check_token_and_process_confirmation_island_props(
+    client, extranet_monkeypatch
+):
+    """Pending check_token and confirmation pages render their React islands."""
+    token = ConfirmationToken(VALID_LICENSE, None)
+    db.session.add(token)
+    db.session.commit()
+    try:
+        pending_resp = client.get(f"/auth/check_token/{VALID_LICENSE}")
+        assert pending_resp.status_code == 200
+        assert '<meta http-equiv="refresh" content="2">' in pending_resp.text
+        assert "Se connecter" in pending_resp.text
+        pending_props = utils.load_island_props(pending_resp.text, "AuthCheckToken")
+        assert pending_props["reloadUrl"] == f"/auth/check_token/{VALID_LICENSE}"
+
+        confirm_resp = client.get(f"/auth/process_confirmation/{token.uuid}")
+        assert confirm_resp.status_code == 200
+        confirm_props = utils.load_island_props(
+            confirm_resp.text, "AuthProcessConfirmation"
+        )
+        assert confirm_props["title"] == "Création de compte"
+        assert confirm_props["isRecover"] is False
+        pw_field = next(
+            f for f in confirm_props["form"]["fields"] if f["name"] == "password"
+        )
+        assert pw_field["autocomplete"] == "new-password"
+        assert pw_field["passwordReveal"] is True
+        assert any(
+            f["name"] == "legal_accepted" for f in confirm_props["form"]["fields"]
+        )
+    finally:
+        db.session.delete(token)
+        db.session.commit()
+
+    # Invalid token redirects to signup with error flashed inside AuthSignup card
+    invalid_resp = client.get(
+        "/auth/process_confirmation/does-not-exist", follow_redirects=True
+    )
+    invalid_props = utils.load_island_props(invalid_resp.text, "AuthSignup")
+    assert any(
+        m["category"] == "error" and "invalide" in m["text"]
+        for m in invalid_props["messages"]
+    )
