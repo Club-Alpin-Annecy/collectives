@@ -6,6 +6,7 @@ from openpyxl import Workbook
 
 from collectives.models.badge import Badge
 from collectives.utils.misc import deepgetattr
+from collectives.utils.openpyxl import append_row
 
 
 def export_roles(roles):
@@ -27,10 +28,10 @@ def export_roles(roles):
         "activity_type.name": "Activité",
         "name": "Role",
     }
-    worksheet.append(list(fields.values()))
+    append_row(worksheet, list(fields.values()))
 
     for role in roles:
-        worksheet.append([deepgetattr(role, field, "-") for field in fields])
+        append_row(worksheet, [deepgetattr(role, field, "-") for field in fields])
 
     # set column width
     for i in range(ord("A"), ord("A") + len(fields)):
@@ -62,11 +63,12 @@ def export_badges(badges: list[Badge]) -> BytesIO:
         "level_name": "Niveau",
         "expiration_date": "Date Expiration",
     }
-    worksheet.append(list(fields.values()))
+    append_row(worksheet, list(fields.values()))
 
     for badge in badges:
-        worksheet.append(
-            [deepgetattr(badge, field, "-", resolve_method=True) for field in fields]
+        append_row(
+            worksheet,
+            [deepgetattr(badge, field, "-", resolve_method=True) for field in fields],
         )
 
     # set column width
@@ -97,10 +99,10 @@ def export_users(users):
         "mail": "Email",
         "phone": "Téléphone",
     }
-    worksheet.append(list(fields.values()))
+    append_row(worksheet, list(fields.values()))
 
     for user in users:
-        worksheet.append([deepgetattr(user, field, "-") for field in fields])
+        append_row(worksheet, [deepgetattr(user, field, "-") for field in fields])
 
     for i in range(ord("A"), ord("A") + len(fields)):
         worksheet.column_dimensions[chr(i)].width = 25
@@ -130,11 +132,12 @@ def export_retex(events):
         "Statut",
         "Description",
     ]
-    worksheet.append(fields)
+    append_row(worksheet, fields)
 
     for event in events:
         retex = event.retex
-        worksheet.append(
+        append_row(
+            worksheet,
             [
                 event.start.strftime("%d/%m/%Y"),
                 event.title,
@@ -142,7 +145,7 @@ def export_retex(events):
                 event.main_leader.full_name() if event.main_leader else "-",
                 retex.status.display_name() if retex else "Retex Absent",
                 retex.description if retex else "",
-            ]
+            ],
         )
 
     # set column width
@@ -174,7 +177,7 @@ def export_users_registered(event):
         "Email",
         "En cas d'accident",
     ]
-    worksheet.append(fields)
+    append_row(worksheet, fields)
 
     for reg in event.active_registrations():
         temp = [
@@ -185,7 +188,7 @@ def export_users_registered(event):
             reg.user.mail,
             f"{reg.user.emergency_contact_name} ({reg.user.emergency_contact_phone})",
         ]
-        worksheet.append(temp)
+        append_row(worksheet, temp)
 
     # set column width
     for i in range(ord("A"), ord("A") + len(fields)):
