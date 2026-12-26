@@ -92,7 +92,7 @@ def test_mock_payment_page_hidden_outside_debug_and_testing(
     response = user1_client.get(
         f"/collectives/{paying_event.id}", follow_redirects=True
     )
-    data = utils.load_data_from_form(response.text, "select_payment_item")
+    data = utils.load_payment_choice_data(user1_client, paying_event)
     item_price = paying_event.payment_items[0].cheapest_price_for_user_now(
         user1_client.user
     )

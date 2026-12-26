@@ -76,9 +76,8 @@ def test_answering_questions(user1_client, event1_with_questions):
     )
     assert response.status_code == 200
 
-    assert "Vos réponses" in response.text
-    assert "Texte" in response.text
-    assert "C\nA" in response.text
+    props = utils.load_event_page_props(response.text)
+    assert [a["value"] for a in props["userAnswers"]] == ["C\nA", "Texte"]
 
     answers = event1_with_questions.user_answers(user1_client.user)
     assert len(answers) == 2

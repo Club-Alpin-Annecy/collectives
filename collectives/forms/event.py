@@ -458,7 +458,7 @@ class PaymentItemChoiceForm(FlaskForm):
     accept_payment_terms = BooleanField(validators=[DataRequired()])
     accept_guide = BooleanField(validators=[DataRequired()])
 
-    submit = SubmitField("Valider et accéder au paiement en ligne")
+    submit = SubmitField("Valider et payer")
 
     def __init__(self, event: Event, *args, **kwargs):
         """Overloaded  constructor"""

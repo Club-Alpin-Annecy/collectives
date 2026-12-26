@@ -18,6 +18,7 @@ $ui-focus-ring: 0 0 0 2px rgba($ui-focus-color, 0.25);
 $ui-shadow-hover: 0 2px 8px rgba($color-slate-950, 0.16);
 $ui-shadow-panel: 0 6px 20px rgba($color-slate-950, 0.14);
 $ui-shadow-sheet: 0 10px 40px rgba($color-black, 0.25);
+$ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
 // Tones of the badges
 $ui-tone-info-bg: #E3EEFD;

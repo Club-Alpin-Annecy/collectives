@@ -19,6 +19,7 @@ from collectives.models.event import (
     EventStatus,
     EventType,
     EventVisibility,
+    RegistrationCardState,
     photos,
 )
 from collectives.models.event_tag import EventTag

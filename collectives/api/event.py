@@ -4,7 +4,7 @@ import json
 import re
 from datetime import timedelta
 
-from flask import abort, request, url_for
+from flask import abort, jsonify, request, url_for
 from flask_login import current_user
 from marshmallow import fields
 from sqlalchemy import and_, func, or_
@@ -12,6 +12,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from collectives.api.common import blueprint, marshmallow
 from collectives.api.schemas import EventSchema, UserIdentitySchema
+from collectives.forms.event import PaymentItemChoiceForm
 from collectives.models import (
     ActivityKind,
     ActivityType,
@@ -27,6 +28,7 @@ from collectives.models import (
     db,
 )
 from collectives.utils.access import valid_user
+from collectives.utils.event_page import serialize_payment_choice_form
 from collectives.utils.time import current_time, parse_api_date
 
 
@@ -428,3 +430,30 @@ def event_question_answers(event_id: int):
     content = QuestionAnswerSchema().dumps(answers, many=True)
 
     return content, 200, {"content-type": "application/json"}
+
+
+@blueprint.route("/event/<int:event_id>/payment-choices/")
+@valid_user()
+def event_payment_choices(event_id: int):
+    """API endpoint listing the prices the current user can choose to register
+
+    Prices depend on the date and on the user, so they are computed when the
+    registration modal opens rather than when the event page is loaded.
+
+    :param event_id: Id of the event
+    :return: JSON ``{"form": null}`` if the event is free or no price applies to
+        the user, else ``{"form": <serialized payment choice form>}``
+    """
+    event = db.session.get(Event, event_id)
+    if event is None or not event.is_visible_to(current_user):
+        return abort(404)
+
+    form = PaymentItemChoiceForm(event) if event.requires_payment() else None
+    if form is None or not form.item_price.choices:
+        return jsonify(form=None)
+
+    return jsonify(
+        form=serialize_payment_choice_form(
+            event, form, is_leader=False, is_finalizing=False
+        )
+    )

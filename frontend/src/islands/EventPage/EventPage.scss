@@ -1,0 +1,1291 @@
+@import "@styles/variables/index";
+
+$color-text-primary: $color-gray-dark;
+$color-text-secondary: darken($dove-gray, 16%);
+
+// Width under which the cover takes its tablet and phone layout
+$cover-compact-max: 820px;
+$cover-logo-room: 8px;
+// How far the cards float over the header of an event without a photo
+$cover-float-overlap: 72px;
+
+.collective-page {
+  background: $color-gray-bg-light;
+  padding: 0 0 64px;
+  // The full-bleed background of the container is as wide as the viewport,
+  // scrollbar included. "clip", unlike "hidden", keeps the cover sticky.
+  overflow-x: clip;
+  font-family: $font-family-primary;
+  color: $color-text-primary;
+
+  @media screen and (max-width: 960px) {
+    padding: 0 0 88px;
+  }
+}
+
+.collective-cover {
+  position: sticky;
+  // Under the site header; higher in a short window, so that its bottom shows too
+  top: min(#{$main-navigation-height}, calc(100vh - var(--cover-height, 0px)));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  z-index: 0;
+
+  // Without animations the cover simply scrolls away with the page
+  @media (prefers-reduced-motion: reduce) {
+    position: relative;
+    top: auto;
+  }
+
+  &--photo {
+    height: var(--cover-height);
+    background: $color-white;
+  }
+
+  // Scrim behind the title, measured from the bottom like it
+  &--titled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      0deg,
+      rgba($color-black, 0.72),
+      rgba($color-black, 0.55) 170px,
+      rgba($color-black, 0) 320px
+    );
+  }
+
+  &--plain {
+    background-color: $blumine;
+    // Mountain ridges over the club colours
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 400' preserveAspectRatio='xMidYMax slice'%3E%3Cpath d='M0 300 L180 170 L300 240 L470 110 L620 230 L760 150 L900 250 L1060 120 L1220 230 L1380 160 L1600 260 V400 H0Z' fill='%23ffffff' fill-opacity='.10'/%3E%3Cpath d='M0 350 L220 240 L380 300 L560 210 L740 300 L930 220 L1120 310 L1300 240 L1600 320 V400 H0Z' fill='%23ffffff' fill-opacity='.10'/%3E%3C/svg%3E"),
+      linear-gradient(135deg, $blumine 0%, $cerulean 60%, $shakespeare 100%);
+    background-size: cover;
+    background-position: center bottom, center;
+  }
+
+  // Always whole, with white around it when it does not cover the width
+  &-img {
+    position: absolute;
+    top: var(--photo-margin, 0);
+    left: 0;
+    width: 100%;
+    height: calc(100% - 2 * var(--photo-margin, 0px));
+    object-fit: contain;
+  }
+
+  // Size unknown: the photo at its own size, which gives the cover its height
+  &--unsized &-img {
+    position: static;
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  // Aligned with .collective-container; scrolls up with the page and fades
+  &-heading {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto 20px;
+    padding: 12px 24px 0;
+    box-sizing: border-box;
+    opacity: calc(1 - var(--p, 0) * 1.2);
+    transform: translateY(calc(var(--sy, 0) * -1px));
+
+    .collective-title {
+      color: $color-white;
+      font-size: 2.75rem;
+      line-height: 1.14;
+      text-shadow: 0 2px 12px rgba($color-black, 0.35);
+      overflow-wrap: anywhere;
+    }
+
+    .ui-badge {
+      text-shadow: none;
+    }
+  }
+
+  // Without a photo, on larger screens: the cards float over the header
+  @media screen and (min-width: $cover-compact-max + 1px) {
+    // Visible above the cards: a sixth of the width, more if the heading needs it
+    &--plain {
+      min-height: calc(100vw / 6 + #{$cover-float-overlap});
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        height: $cover-float-overlap;
+        background: linear-gradient(0deg, $color-gray-bg-light, rgba($color-gray-bg-light, 0));
+      }
+    }
+
+    &--plain &-heading {
+      margin-bottom: 16px + $cover-float-overlap;
+      padding-top: 16px;
+    }
+  }
+
+  // One line: a logo that does not fit wraps out of it, whole. The padding, undone
+  // by the margin, leaves room for the shadow and the focus outline.
+  &-icons {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 16px 8px;
+    height: 48px + 2 * $cover-logo-room;
+    margin: (-$cover-logo-room) (-$cover-logo-room) (12px - $cover-logo-room);
+    padding: $cover-logo-room;
+    overflow: hidden;
+
+    img {
+      width: 48px;
+      height: 48px;
+      filter: drop-shadow(0 2px 6px rgba($color-black, 0.24));
+
+      &:focus-visible {
+        outline: 2px solid $color-white;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  &-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  @media screen and (max-width: $cover-compact-max) {
+    &-heading {
+      padding: 12px 20px 0;
+
+      .collective-title {
+        font-size: 1.875rem;
+        line-height: 1.14;
+      }
+    }
+
+    &-tags {
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    // Without a photo, the header is as small as possible
+    &--plain {
+      position: relative;
+      top: auto;
+      padding: 12px 16px;
+      background-size: auto 100%, cover;
+    }
+
+    &--plain &-heading {
+      position: static;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      opacity: 1;
+      transform: none;
+
+      .collective-title {
+        min-width: 0;
+        font-size: 1.25rem;
+        line-height: 1.2;
+      }
+    }
+
+    &-icons {
+      gap: 16px 4px;
+      height: 28px + 2 * $cover-logo-room;
+      margin-bottom: 8px - $cover-logo-room;
+
+      img {
+        width: 28px;
+        height: 28px;
+      }
+    }
+
+    // Beside the title, a few logos only; the others are still read
+    &--plain &-icons {
+      flex: none;
+      flex-wrap: nowrap;
+      gap: 4px;
+      height: auto;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+
+      img.collective-logo--extra {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+
+    // They are above the date
+    &--plain &-tags {
+      display: none;
+    }
+  }
+}
+
+// The heading when the photo does not carry it, above the date
+.collective-card-heading {
+  margin-bottom: 4px;
+
+  // The white outline of the cover would not show on the card
+  .collective-cover-icons img:focus-visible {
+    outline-color: $blumine;
+  }
+}
+
+.collective-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+
+  // Full-bleed background, so the cover never shows around the cards
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 100vw;
+    transform: translateX(-50%);
+    z-index: -1;
+    pointer-events: none;
+    background: $color-gray-bg-light;
+  }
+
+  @media screen and (min-width: $cover-compact-max + 1px) {
+    .collective-cover--plain + & {
+      margin-top: -$cover-float-overlap;
+
+      &::before {
+        background: linear-gradient(
+          180deg,
+          rgba($color-gray-bg-light, 0),
+          $color-gray-bg-light $cover-float-overlap
+        );
+      }
+    }
+  }
+
+  // Floating cards, where they do not touch the edges of the window
+  @media screen and (min-width: 961px) {
+    .collective-cover--plain + & .collective-card {
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba($color-black, 0.12);
+    }
+  }
+
+  @media screen and (max-width: 960px) {
+    padding: 0;
+  }
+
+  @media screen and (max-width: $cover-compact-max) {
+    .collective-cover--plain + & .collective-card {
+      box-shadow: none;
+    }
+  }
+}
+
+.collective-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 32px;
+  align-items: start;
+
+  @media screen and (max-width: 960px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+.collective-card {
+  background: $color-white;
+  box-shadow: $box-shadow-default;
+  border-radius: 0 0 6px 6px;
+  overflow: hidden;
+}
+
+.collective-sidebar {
+  position: sticky;
+  top: 20px;
+
+  // On phones the registration step lives in the drawer opened by the sticky bar
+  @media screen and (max-width: 960px) {
+    display: none;
+  }
+}
+
+.collective-eyebrow {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-weight: $font-weight-default;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: $color-text-secondary;
+}
+
+.collective-title {
+  font-family: $font-family-primary;
+  font-size: 2.125rem;
+  line-height: 1.18;
+  font-weight: $font-weight-medium;
+  letter-spacing: -0.2px;
+  text-transform: none;
+  color: $color-black;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  @media screen and (max-width: 700px) {
+    font-size: 1.75rem;
+    line-height: 1.15;
+  }
+}
+
+.collective-section-title {
+  font-family: $font-family-primary;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: $font-weight-medium;
+  text-transform: none;
+  color: $color-black;
+  margin: 0 0 12px;
+}
+.collective-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: $font-size-s;
+  line-height: 1.4;
+  color: $color-text-primary;
+  margin-top: 2px;
+}
+
+.collective-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: $font-weight-medium;
+
+  > svg {
+    flex: none;
+    color: $blumine;
+    transform: translateY(-1px);
+  }
+
+  &--time {
+    color: $color-text-secondary;
+    gap: 5px;
+  }
+}
+
+.collective-date-word {
+  color: $color-text-secondary;
+  font-weight: $font-weight-default;
+}
+
+// On phones the end date goes to its own line, "au" included
+.collective-date-end {
+  @media screen and (max-width: 600px) {
+    display: block;
+  }
+}
+
+.collective-agenda {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transform: translateY(-1px);
+
+  &--static {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    color: $blumine;
+    transform: translateY(-1px);
+  }
+
+  &--icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 5px;
+    border: 1px solid rgba($blumine, 0.28);
+    background: $color-white;
+    color: $blumine;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background: $solitude;
+      border-color: $cerulean;
+      color: $blumine;
+    }
+
+    svg {
+      display: block;
+    }
+  }
+
+  &--menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 220px;
+    background: $color-white;
+    border: 1px solid rgba($color-black, 0.14);
+    border-radius: 6px;
+    box-shadow: $box-shadow-m;
+    padding: 4px;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+
+    a,
+    button {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      box-sizing: border-box;
+      border: 0;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 4px;
+      color: $color-text-primary;
+      font-family: $font-family-primary;
+      font-size: $font-size-xs;
+      font-weight: $font-weight-medium;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+
+      &:hover {
+        background: $solitude;
+        color: $blumine;
+      }
+    }
+  }
+}
+
+.collective-body {
+  padding: 28px 36px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+  @media screen and (max-width: 700px) {
+    padding: 20px 16px 28px;
+    gap: 20px;
+  }
+}
+
+.collective-display {
+  // The site stylesheet lays this header out differently
+  &--header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding-bottom: 0;
+    text-align: left;
+  }
+
+  &--date {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    color: $woodsmoke;
+    font-weight: $font-weight-default;
+    font-size: $font-size-s;
+
+    img.collective-date-icon {
+      width: 18px;
+      height: 18px;
+      flex: none;
+    }
+
+    .collective-date-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    add-to-calendar-button {
+      display: none;
+    }
+  }
+
+  // In the cover on larger screens
+  &--tags {
+    display: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+
+    @media screen and (max-width: $cover-compact-max) {
+      display: flex;
+    }
+  }
+
+  &--description {
+    overflow-wrap: break-word;
+    padding-bottom: 0;
+    color: $woodsmoke;
+    font-size: $font-size-s;
+    line-height: 1.5;
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    blockquote {
+      margin: 16px 0;
+      padding: 18px 22px;
+      background: $solitude;
+      box-shadow: inset 3px 0 0 $shakespeare;
+      color: $woodsmoke;
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    table {
+      border-collapse: collapse;
+      max-width: 100%;
+      display: block;
+      overflow-x: auto;
+    }
+
+    td,
+    th {
+      border: 1px solid $color-gray-light;
+      padding: 6px 10px;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+    }
+  }
+
+  &--uploaded-file-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba($color-black, 0.2);
+    border-radius: 5px;
+    padding: 8px 14px;
+    background: $color-white;
+    color: $color-black;
+    font-weight: $font-weight-medium;
+    font-size: $font-size-xs;
+    box-sizing: border-box;
+    max-width: 100%;
+    word-break: break-word;
+
+    img {
+      width: 18px;
+      height: 18px;
+      flex: none;
+    }
+
+    span {
+      text-decoration: none;
+      color: $color-gray-medium;
+      font-weight: $font-weight-default;
+      white-space: nowrap;
+    }
+
+    &:hover {
+      background: $color-gray-bg-light;
+      border-color: $color-blue-primary-dark;
+      color: $color-blue-primary-dark;
+      text-decoration: none;
+    }
+  }
+}
+
+.collective-facts {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  column-gap: 72px;
+  border-top: 1px solid rgba($color-black, 0.1);
+  border-bottom: 1px solid rgba($color-black, 0.1);
+  padding: 12px 0;
+
+  // Duration and places
+  > :nth-child(-n + 2) {
+    white-space: nowrap;
+  }
+
+  &--value {
+    font-size: $font-size-m;
+    line-height: 1.35;
+    font-weight: $font-weight-medium;
+    color: $color-black;
+    margin-top: 2px;
+  }
+
+  // Compact and spread over the width on phones
+  @media screen and (max-width: 700px) {
+    justify-content: space-between;
+    column-gap: 12px;
+    padding: 9px 0;
+
+    .collective-eyebrow {
+      font-size: 0.75rem;
+    }
+
+    .collective-facts--value {
+      font-size: $font-size-s;
+      line-height: 1.25;
+    }
+  }
+}
+
+.collective-leaders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+}
+
+.collective-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+
+  &--avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: $color-white;
+    flex: none;
+  }
+
+  &--body {
+    line-height: 1.3;
+    min-width: 0;
+  }
+
+  &--name {
+    color: $color-black;
+    font-weight: $font-weight-medium;
+    overflow-wrap: break-word;
+  }
+
+  a.collective-person--name {
+    color: $cerulean;
+
+    &:hover {
+      color: $blumine;
+    }
+  }
+
+  &--role {
+    font-size: $font-size-xs;
+    color: $color-text-secondary;
+  }
+}
+
+.collective-description-content {
+  max-height: 18rem;
+  overflow: hidden;
+  position: relative;
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  &.is-clamped::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3.5rem;
+    background: linear-gradient(transparent, $color-white);
+    pointer-events: none;
+  }
+
+  &.is-expanded {
+    max-height: none;
+  }
+}
+
+.collective-description-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $cerulean;
+  font-family: $font-family-primary;
+  font-size: $font-size-s;
+  font-weight: $font-weight-medium;
+  cursor: pointer;
+
+  &:hover {
+    color: $blumine;
+    text-decoration: underline;
+  }
+
+  img {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.15s ease;
+  }
+
+  &[aria-expanded="true"] img {
+    transform: rotate(180deg);
+  }
+}
+
+.collective-prices {
+  display: flex;
+  flex-direction: column;
+
+  &--row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba($color-black, 0.1);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  &--label {
+    color: $woodsmoke;
+    min-width: 0;
+  }
+
+  &--meta {
+    font-size: $font-size-xs;
+    color: $color-text-secondary;
+  }
+
+  &--amount {
+    color: $color-black;
+    font-weight: $font-weight-medium;
+    white-space: nowrap;
+    flex: none;
+  }
+}
+
+.collective-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.collective-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &--item {
+    padding: 10px 14px;
+    background: $color-gray-bg-light;
+  }
+
+  &--q {
+    font-weight: $font-weight-medium;
+    color: $color-black;
+    font-size: $font-size-xs;
+  }
+
+  &--a {
+    color: $woodsmoke;
+  }
+}
+
+.collective-reg {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  @media screen and (max-width: 700px) {
+    padding: 18px 16px;
+  }
+
+  // Same content inside the drawer: the sheet gives the title, the padding and the surface
+  &--drawer {
+    padding: 0;
+
+    .collective-reg--top {
+      justify-content: flex-start;
+    }
+  }
+
+  // Bottom of the sheet, over its padding
+  &--foot {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 -24px -24px;
+    padding: 12px 24px;
+    background: $color-white;
+    box-shadow: 0 -4px 16px rgba($color-black, 0.12);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  &--top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &--title {
+    margin: 0;
+  }
+
+  &--count {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+
+    b {
+      font-size: 2.25rem;
+      line-height: 1.1;
+      font-weight: $font-weight-medium;
+      color: $color-black;
+    }
+
+    span {
+      color: $color-gray-medium;
+      font-weight: $font-weight-medium;
+    }
+  }
+
+  &--sub {
+    font-size: $font-size-xs;
+    line-height: 1.4;
+    color: $color-text-secondary;
+    margin-top: 4px;
+  }
+
+  &--availability {
+    font-size: $font-size-xs;
+    font-weight: $font-weight-medium;
+    color: $blumine;
+  }
+
+  &--wait {
+    display: flex;
+    justify-content: space-between;
+    font-size: $font-size-xs;
+    line-height: 1.4;
+    color: $color-black;
+    font-weight: $font-weight-medium;
+  }
+
+  &--participants {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    // The label, not the padding of the button, lines up with the card
+    .ui-button {
+      flex: none;
+      margin-right: -12px;
+    }
+  }
+
+  &--deadline {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: $font-size-xs;
+    line-height: 1.4;
+    color: $color-text-secondary;
+
+    img {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      flex: none;
+    }
+  }
+
+  &--conditions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &--actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    form {
+      margin: 0;
+    }
+  }
+
+  &--form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+  }
+
+  &--price-preview {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+
+  .ui-button:not(.ui-button--text) {
+    width: 100%;
+  }
+}
+
+.collective-drawer-back {
+  align-self: flex-start;
+  margin: -8px 0 -8px -12px;
+}
+
+.collective-muted {
+  color: $color-text-secondary;
+  font-weight: $font-weight-default;
+}
+
+.collective-hr {
+  height: 1px;
+  background: rgba($color-black, 0.1);
+}
+
+.collective-cond {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: $font-size-xs;
+  line-height: 1.45;
+
+  &--dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    color: $color-white;
+
+    svg {
+      display: block;
+    }
+
+    &.is-ok {
+      background: $forest-green;
+    }
+
+    &.is-ko {
+      background: $punch;
+    }
+  }
+}
+
+.collective-sticky-bar {
+  display: none;
+
+  @media screen and (max-width: 960px) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background: $color-white;
+    box-shadow: 0 -4px 16px rgba($color-black, 0.12);
+    padding: 12px 16px;
+    box-sizing: border-box;
+  }
+
+  // Left part: who is registered, opens the drawer
+  &--people {
+    flex: 1;
+    min-width: 0;
+    min-height: $ui-control-height;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: $font-family-primary;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $ui-focus-color;
+      outline-offset: 2px;
+    }
+  }
+
+  &--avatars {
+    display: flex;
+    flex: none;
+
+    img {
+      width: 30px;
+      height: 30px;
+      border: 2px solid $color-white;
+      border-radius: 50%;
+      box-sizing: border-box;
+      object-fit: cover;
+
+      + img {
+        margin-left: -10px;
+      }
+
+      @media screen and (max-width: 360px) {
+        + img {
+          display: none;
+        }
+      }
+    }
+  }
+
+  &--meta {
+    display: block;
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  &--title {
+    display: block;
+    font-weight: $font-weight-medium;
+    color: $color-black;
+    font-size: $font-size-s;
+
+    &.is-success {
+      color: $ui-tone-success-text;
+    }
+
+    &.is-warning {
+      color: $ui-tone-warning-text;
+    }
+
+    &.is-danger {
+      color: $ui-tone-danger-text;
+    }
+  }
+
+  &--count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-medium;
+    color: $color-blue-primary-dark;
+
+    .pi {
+      font-size: 0.7rem;
+    }
+  }
+
+  &--action {
+    flex: none;
+
+    .ui-button {
+      white-space: nowrap;
+    }
+  }
+}
+
+.collective-modal {
+  &--event {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba($color-black, 0.1);
+
+    img {
+      width: 40px;
+      height: 40px;
+      flex: none;
+    }
+  }
+
+  &--event-title {
+    font-weight: $font-weight-medium;
+    color: $color-black;
+  }
+
+  &--event-date {
+    font-size: $font-size-xs;
+    color: $color-text-secondary;
+  }
+
+  &--list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: $font-size-xs;
+    line-height: 1.45;
+    color: $woodsmoke;
+  }
+
+  &--people-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &--people-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    &--compact {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px 8px;
+    }
+
+    @media screen and (max-width: 560px) {
+      grid-template-columns: minmax(0, 1fr);
+
+      &--compact {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  }
+
+  &--member {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: $font-size-xs;
+    color: $woodsmoke;
+    min-width: 0;
+
+    img {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex: none;
+    }
+
+    a {
+      color: $cerulean;
+      font-weight: $font-weight-medium;
+      overflow-wrap: break-word;
+
+      &:hover {
+        color: $blumine;
+      }
+    }
+
+    span {
+      overflow-wrap: break-word;
+    }
+  }
+}
+
+.collective-choice-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+
+  &--options {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    legend {
+      margin-bottom: 8px;
+      padding: 0;
+    }
+  }
+
+  &--meta {
+    display: block;
+    margin-top: 2px;
+    font-size: $font-size-xs;
+    line-height: 1.35;
+    color: $color-text-secondary;
+  }
+}
+
+.registration-countdown-button {
+  font-variant-numeric: tabular-nums;
+}
+
+.collective-extras {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 32px;
+  box-sizing: border-box;
+
+  @media screen and (max-width: 960px) {
+    padding: 0 16px 88px;
+  }
+}
+
+// In the site's style; added to the page body by PrimeReact
+.p-tooltip .p-tooltip-text {
+  border-radius: $ui-radius-surface;
+  font-family: $font-family-primary;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-medium;
+}

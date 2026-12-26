@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AvatarStack } from "./AvatarStack";
@@ -473,5 +473,39 @@ describe("Sheet", () => {
     const { dialog } = renderSheet();
     fireEvent.click(screen.getByRole("button", { name: "Labels : Tous" }));
     expect(await within(dialog).findByLabelText("Découverte")).toBeInTheDocument();
+  });
+
+  describe("with a closing animation", () => {
+    function animate() {
+      let finish = () => {};
+      let cancel = () => {};
+      const finished = new Promise<void>((resolve, reject) => {
+        finish = resolve;
+        cancel = reject;
+      });
+      const rendered = renderSheet();
+      rendered.dialog.getAnimations = () => [{ finished } as unknown as Animation];
+      return { ...rendered, finish, cancel };
+    }
+
+    const cross = () => screen.getByRole("button", { name: "Fermer" });
+
+    it("calls onClose once, when the animation is over", async () => {
+      const { onClose, dialog, finish } = animate();
+      fireEvent.click(cross());
+      fireEvent.click(cross());
+      fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      expect(dialog).toHaveClass("ui-sheet--closing");
+      expect(onClose).not.toHaveBeenCalled();
+      await act(async () => finish());
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("still closes when the animation is interrupted", async () => {
+      const { onClose, cancel } = animate();
+      fireEvent.click(cross());
+      await act(async () => cancel());
+      expect(onClose).toHaveBeenCalledOnce();
+    });
   });
 });

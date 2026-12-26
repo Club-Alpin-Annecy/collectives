@@ -65,6 +65,7 @@ from collectives.routes.auth import get_bad_phone_message, login_manager
 from collectives.utils import export
 from collectives.utils.access import confidentiality_agreement, valid_user
 from collectives.utils.crawlers import crawlers_catcher, is_crawler
+from collectives.utils.event_page import build_event_page_props
 from collectives.utils.misc import sanitize_file_name
 from collectives.utils.render_markdown import markdown_to_html
 from collectives.utils.time import current_time
@@ -385,11 +386,20 @@ def view_event(event_id, name=""):
                 )
             )
 
+    now = current_time()
+    event_page_props = build_event_page_props(
+        event=event,
+        current_user=current_user,
+        now=now,
+        payment_item_choice_form=payment_item_choice_form,
+    )
+
     return render_template(
         "event/event.html",
         event=event,
+        event_page_props=event_page_props,
         photos=photos,
-        current_time=current_time(),
+        current_time=now,
         current_user=current_user,
         register_user_form=register_user_form,
         payment_item_choice_form=payment_item_choice_form,
