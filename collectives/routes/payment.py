@@ -52,6 +52,7 @@ from collectives.utils.access import (
     valid_user,
 )
 from collectives.utils.misc import deepgetattr, sanitize_file_name
+from collectives.utils.openpyxl import append_row
 from collectives.utils.payment import extract_payments
 from collectives.utils.payment_provider import (
     get_active_provider,
@@ -479,12 +480,12 @@ def export_payments(event_id=None):
         "payment_type_str": "Type",
         "processor_order_ref": "Référence",
     }
-    worksheet.append(list(fields.values()))
+    append_row(worksheet, list(fields.values()))
 
     for payment in payments:
         payment.payment_type_str = payment.payment_type.display_name()
         payment.payment_status_str = payment.status.display_name()
-        worksheet.append([deepgetattr(payment, field, "-") for field in fields])
+        append_row(worksheet, [deepgetattr(payment, field, "-") for field in fields])
 
     # set column widths and formats from the field names, not from letters
     for index, field in enumerate(fields, start=1):

@@ -2,7 +2,9 @@
 
 # pylint: disable=unused-argument
 from datetime import timedelta
+from io import BytesIO
 
+import openpyxl
 from flask import url_for
 
 from collectives.models import (
@@ -602,3 +604,25 @@ def test_pending_helloasso_payment_accepted(
     payment = db.session.get(Payment, payment.id)
     assert payment.status == PaymentStatus.Approved
     assert payment.registration.status == RegistrationStatus.Active
+
+
+def test_payment_export_stores_texts_as_text(
+    admin_client, paying_event, user1, enable_payment
+):
+    """Texts of the payment export are written as text, amounts stay numbers."""
+    item = paying_event.payment_items[0]
+    item.title = "=1+1"
+    payment = Payment(item_price=item.prices[0], buyer=user1)
+    payment.payment_type = PaymentType.Check
+    db.session.add(payment)
+    db.session.commit()
+
+    response = admin_client.get(f"/payment/export/event/{paying_event.id}")
+    assert response.status_code == 200
+
+    worksheet = openpyxl.load_workbook(BytesIO(response.data)).active
+    row = {title.value: cell for title, cell in zip(worksheet[1], worksheet[2])}
+    assert row["Objet"].value == "=1+1"
+    assert row["Objet"].data_type == "s"
+    assert row["Licence"].data_type == "s"
+    assert row["Prix payé"].data_type == "n"

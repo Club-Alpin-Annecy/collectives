@@ -23,7 +23,7 @@ from collectives.models import (
     User,
     db,
 )
-from collectives.utils.openpyxl import columns_best_fit
+from collectives.utils.openpyxl import append_row, columns_best_fit
 from collectives.utils.time import current_time
 
 # Pylint does not understand that func.count IS callable.
@@ -606,12 +606,12 @@ class StatisticsEngine:
         workbook = Workbook()
         main_ws = workbook.active
         main_ws.title = "Général"
-        main_ws.append(["Statistique du site des collectives"])
+        append_row(main_ws, ["Statistique du site des collectives"])
         main_ws["A1"].font = Font(size=20, bold=True)
         main_ws.row_dimensions[1].height = 25
-        main_ws.append([""])
-        main_ws.append([f"Du {self.start} au {self.end}"])
-        main_ws.append([""])
+        append_row(main_ws, [""])
+        append_row(main_ws, [f"Du {self.start} au {self.end}"])
+        append_row(main_ws, [""])
 
         # Filter all attribute of the current engine to keep only statisctics functions
         functions = list(self.INDEX.keys())
@@ -621,21 +621,21 @@ class StatisticsEngine:
             if issubclass(fnc.__annotations__["return"], dict):
                 worksheet = workbook.create_sheet()
                 worksheet.title = self.INDEX[fnc.__name__]["name"]
-                worksheet.append([worksheet.title])
+                append_row(worksheet, [worksheet.title])
                 worksheet["A1"].font = Font(size=20, bold=True)
                 worksheet.row_dimensions[1].height = 25
-                worksheet.append([self.INDEX[fnc.__name__]["description"]])
-                worksheet.append([""])
+                append_row(worksheet, [self.INDEX[fnc.__name__]["description"]])
+                append_row(worksheet, [""])
                 data = fnc()
                 for key, value in data.items():
                     if isinstance(key, tuple):
                         keys = (str(k) for k in key)
                     else:
                         keys = (str(key),)
-                    worksheet.append([*keys, str(value)])
+                    append_row(worksheet, [*keys, str(value)])
                 columns_best_fit(worksheet, [1, 2])
             if fnc.__annotations__["return"] in [int, float]:
-                main_ws.append([self.INDEX[fnc.__name__]["name"], fnc()])
+                append_row(main_ws, [self.INDEX[fnc.__name__]["name"], fnc()])
 
         columns_best_fit(main_ws, [1, 2])
 
