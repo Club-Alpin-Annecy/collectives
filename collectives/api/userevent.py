@@ -11,7 +11,7 @@ from marshmallow import fields
 from sqlalchemy import desc
 from sqlalchemy.orm import selectinload
 
-from collectives.api.common import blueprint, marshmallow
+from collectives.api.common import blueprint, marshmallow, pagination_args
 from collectives.api.event import filter_hidden_events
 from collectives.api.schemas import EventSchema
 from collectives.models import (
@@ -57,6 +57,13 @@ class RegistrationEventSchema(EventSchema):
         fields = (*EventSchema.Meta.fields, "registration")
 
 
+SORTABLE_EVENT_COLUMNS = ("title", "start")
+"""Event columns on which the user and leader event tables can be sorted.
+
+:type: tuple(string)
+"""
+
+
 def _apply_ajax_filters_and_sorters(query):
     """Process filters coming from Tabulator request args (filters[0]...)"""
     i = 0
@@ -65,7 +72,6 @@ def _apply_ajax_filters_and_sorters(query):
         field = flask.request.args.get(f"filters[{i}][field]")
         type_ = flask.request.args.get(f"filters[{i}][type]", "=")
         i += 1
-        print(value, field, type_)
 
         if value is None:
             continue
@@ -125,8 +131,8 @@ def _apply_ajax_filters_and_sorters(query):
         sort_field = flask.request.args.get("sorters[0][field]")
         sort_dir = flask.request.args.get("sorters[0][dir]")
 
-        sort_attr = getattr(Event, sort_field, None)
-        if sort_attr is not None:
+        if sort_field in SORTABLE_EVENT_COLUMNS:
+            sort_attr = getattr(Event, sort_field)
             order = sort_attr.desc() if sort_dir == "desc" else sort_attr
             query = query.order_by(order)
         else:
@@ -170,8 +176,7 @@ def user_events(user_id):
     query = _apply_ajax_filters_and_sorters(query)
 
     # Tabulator remote pagination/filtering params
-    page = int(flask.request.args.get("page", 1))
-    size = int(flask.request.args.get("size", 10))
+    page, size = pagination_args(flask.request.args, default_size=10)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     events = paginated.items
@@ -212,10 +217,6 @@ def leader_events(leader_id):
             {"content-type": "application/json"},
         )
 
-    # Tabulator remote pagination/filtering params
-    page = int(flask.request.args.get("page", 1))
-    size = int(flask.request.args.get("size", 10))
-
     query = db.session.query(Event)
     query = query.options(
         selectinload(Event.tag_refs), selectinload(Event.registrations)
@@ -226,8 +227,7 @@ def leader_events(leader_id):
     query = _apply_ajax_filters_and_sorters(query)
 
     # Tabulator remote pagination/filtering params
-    page = int(flask.request.args.get("page", 1))
-    size = int(flask.request.args.get("size", 10))
+    page, size = pagination_args(flask.request.args, default_size=10)
     paginated = query.paginate(page=page, per_page=size, error_out=False)
 
     events = paginated.items
