@@ -115,3 +115,63 @@ test2: oooooé$£¤"""
     assert Configuration.test_dict["test2"] == "oooooé$£¤"
 
     assert Configuration.test_hidden == "Mot de pass"
+
+
+def test_config_update_invalid_rejected(admin_client):
+    """Test invalid configuration form data is rejected without modifying DB."""
+    item = Configuration.get_item("test_int")
+    original_content = item.content
+    original_user_id = item.user_id
+    original_date = item.date
+
+    response = admin_client.post(
+        "/technician/configuration/TEST",
+        data={"name": "test_int", "content": "not-an-int"},
+    )
+    assert response.status_code == 302
+    assert response.location == "/technician/configuration/TEST"
+
+    item = Configuration.get_item("test_int")
+    assert item.content == original_content
+    assert item.user_id == original_user_id
+    assert item.date == original_date
+
+
+def test_config_update_invalid_yaml_rejected(admin_client):
+    """Test malformed YAML is caught and rejected without modifying DB."""
+    item = Configuration.get_item("test_dict")
+    original_content = item.content
+    original_user_id = item.user_id
+    original_date = item.date
+
+    response = admin_client.post(
+        "/technician/configuration/TEST",
+        data={"name": "test_dict", "content": "test1: [unclosed"},
+    )
+    assert response.status_code == 302
+    assert response.location == "/technician/configuration/TEST"
+
+    item = Configuration.get_item("test_dict")
+    assert item.content == original_content
+    assert item.user_id == original_user_id
+    assert item.date == original_date
+
+
+def test_config_update_hidden_placeholder_rejected(admin_client):
+    """Test hidden placeholder '*****' does not modify content, user_id or date."""
+    item = Configuration.get_item("test_hidden")
+    original_content = item.content
+    original_user_id = item.user_id
+    original_date = item.date
+
+    response = admin_client.post(
+        "/technician/configuration/TEST",
+        data={"name": "test_hidden", "content": "*****"},
+    )
+    assert response.status_code == 302
+    assert response.location == "/technician/configuration/TEST"
+
+    item = Configuration.get_item("test_hidden")
+    assert item.content == original_content
+    assert item.user_id == original_user_id
+    assert item.date == original_date
