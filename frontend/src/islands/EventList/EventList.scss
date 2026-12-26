@@ -1,0 +1,607 @@
+@import "@styles/variables/index";
+$card-text-primary: #1a1a1a;
+$card-text-secondary: #3d3d3d;
+$card-text-muted: #4a4a4a;
+$card-avail-ok: #41A62A;
+
+#eventlist,
+.collectives-list--events {
+    // Account for header when auto-scrolling
+    scroll-margin: 80px;
+}
+
+// Parallax cover: the photo sticks under the header and the list slides over it.
+// The base #cover rules (legacy/main.scss) are shared with other pages.
+.event-list-page {
+    // Trim the full-bleed background of the list; unlike hidden, clip keeps sticky working
+    overflow-x: clip;
+}
+
+#cover.cover--parallax {
+    position: sticky;
+    top: $main-navigation-height;
+    z-index: 0;
+    height: clamp(300px, 56vh, 540px);
+    background-repeat: no-repeat;
+    background-size: cover;
+    // The horizontal position comes from the COVER_POSITION setting
+    background-position-y: center;
+
+    // Without animations the cover simply scrolls away with the page
+    @media (prefers-reduced-motion: reduce) {
+        position: relative;
+        top: auto;
+    }
+
+    &::before {
+        display: none;
+    }
+
+    // Scroll dimming, then the fade into the page background
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background:
+            linear-gradient(rgba(11, 29, 42, var(--dim, 0)), rgba(11, 29, 42, var(--dim, 0))),
+            linear-gradient(180deg, rgba($color-white, 0) 52%, rgba($color-white, 0.55) 78%, $color-white 100%);
+    }
+
+    > div {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding-bottom: 90px;
+        transform: translateY(calc(var(--p, 0) * -60px)) scale(calc(1 - var(--p, 0) * 0.08));
+        opacity: calc(1 - var(--p, 0) * 1.4);
+    }
+
+    .motto {
+        width: auto;
+        max-height: 42%;
+    }
+
+    + #eventlist {
+        position: relative;
+        z-index: 2;
+        margin-top: -120px;
+        padding-top: 0;
+
+        // Full-width background, so the photo never shows between the cards
+        &::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            z-index: -1;
+            width: 100vw;
+            transform: translateX(-50%);
+            background: linear-gradient(180deg, rgba($color-white, 0) 0, $color-white 120px);
+        }
+
+        // Keep the banner apart from the rounded filters card
+        #banner-message {
+            margin-bottom: 12px;
+        }
+
+        .collectives-list-filters {
+            margin-bottom: 20px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background: $color-white;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+        }
+    }
+
+    @media screen and (max-width: 600px) {
+        height: 46vh;
+
+        > div {
+            padding-bottom: 120px;
+        }
+
+        + #eventlist {
+            margin-top: -150px;
+
+            .collectives-list-filters {
+                padding: 10px;
+            }
+        }
+    }
+}
+
+.collectives-list--events {
+    .p-accordion-header .p-accordion-header-link,
+    .p-accordionheader {
+        padding: 16px 0 12px !important;
+    }
+
+    .p-accordion-content,
+    .p-accordioncontent,
+    .p-accordioncontent-content {
+        padding-top: 0 !important;
+    }
+}
+
+.collectives-list {
+    min-height: 100vh;
+
+    a {
+        color: inherit;
+    }
+
+    .event-card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 24px;
+        padding: 0 0 8px;
+    }
+
+    .event-card {
+        background: $color-white;
+        font-weight: 400;
+        border-radius: 6px;
+        overflow: hidden;
+        box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);
+        display: flex;
+        flex-direction: column;
+        color: $card-text-primary;
+        text-decoration: none;
+        font-family: inherit;
+        transition: box-shadow 0.15s ease;
+
+        &:hover {
+            box-shadow: 0 4px 22px rgba(0, 0, 0, 0.16);
+            text-decoration: none;
+            color: $card-text-primary;
+        }
+
+        &-photo {
+            position: relative;
+            aspect-ratio: 7 / 5;
+            background: #ddd;
+        }
+
+        &-photo-img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        &-badges {
+            position: absolute;
+            left: 16px;
+            right: 16px;
+            top: 16px;
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        &-when {
+            position: absolute;
+            left: 16px;
+            bottom: 16px;
+        }
+
+        &-icons {
+            position: absolute;
+            right: 10px;
+            bottom: -18px;
+            display: flex;
+            gap: 4px;
+            z-index: 1;
+
+            img {
+                width: 40px;
+                height: 40px;
+                filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.25));
+            }
+        }
+
+        &-body {
+            // Clear the overhanging activity icons (bottom: -18px) with a 6px gap
+            padding: 24px 16px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        &-title {
+            font-size: 18px;
+            line-height: 24px;
+            font-weight: 500;
+            color: $color-black;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        &-time {
+            display: none;
+            font-size: 13px;
+            line-height: 18px;
+            color: $card-text-secondary;
+            font-weight: 500;
+            margin: 0;
+        }
+
+        &-leader {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            line-height: 20px;
+            font-weight: 500;
+            color: $card-text-primary;
+            margin: 0;
+
+            img {
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                object-fit: cover;
+                flex-shrink: 0;
+            }
+        }
+
+        &-tags {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        &-footer {
+            margin-top: auto;
+            padding-top: 10px;
+            border-top: 1px solid rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+
+        &-bar {
+            flex: 1;
+        }
+
+        &-avail {
+            font-weight: 500;
+            white-space: nowrap;
+
+            &--ok {
+                color: $card-avail-ok;
+            }
+
+            &--warn {
+                color: $color-orange-primary-light;
+            }
+
+            &--ko {
+                color: $color-red-primary;
+            }
+
+            &--info {
+                color: $color-blue-primary-dark;
+            }
+
+            &--mute {
+                color: $card-text-muted;
+                font-weight: 500;
+            }
+        }
+
+        &-muted {
+            color: $card-text-muted;
+        }
+
+        &--cancelled {
+            .event-card-photo-img {
+                filter: grayscale(1);
+                opacity: 0.6;
+            }
+
+            .event-card-title {
+                text-decoration: line-through;
+                color: $color-gray-medium;
+            }
+        }
+
+        &--skeleton {
+            pointer-events: none;
+
+            &:hover {
+                box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);
+            }
+
+            .event-card-photo .p-skeleton {
+                position: absolute;
+                inset: 0;
+            }
+
+            .event-card-bar .p-skeleton {
+                display: block;
+            }
+        }
+    }
+
+    @media screen and (max-width: 600px) {
+        .event-card-grid {
+            grid-template-columns: 1fr;
+            gap: 10px;
+            padding-top: 0;
+        }
+
+        .event-card {
+            flex-direction: row;
+
+            &-photo {
+                width: 96px;
+                aspect-ratio: auto;
+                flex: none;
+                min-height: 112px;
+            }
+
+            &-badges,
+            &-tags,
+            &-bar,
+            &-leader img,
+            &-leader .p-skeleton-circle,
+            &-when {
+                display: none;
+            }
+
+            &-icons {
+                right: 6px;
+                bottom: 6px;
+
+                img,
+                .p-skeleton {
+                    width: 28px !important;
+                    height: 28px !important;
+                }
+            }
+
+            &-body {
+                padding: 10px 12px;
+                gap: 4px;
+                min-width: 0;
+            }
+
+            &-time {
+                display: block;
+            }
+
+            &-title {
+                font-size: 16px;
+                line-height: 20px;
+                padding-right: 0;
+            }
+
+            &-leader {
+                font-size: 13px;
+                line-height: 18px;
+                color: $card-text-secondary;
+            }
+
+            &-footer {
+                border-top: 0;
+                padding-top: 4px;
+                font-size: 13px;
+                justify-content: space-between;
+            }
+        }
+    }
+
+    .p-paginator {
+        background: transparent;
+        border: none;
+        padding: 16px 0;
+        gap: 4px;
+        font-family: $font-family-primary;
+
+        .p-paginator-pages {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .p-paginator-pages .p-paginator-page,
+        .p-paginator-first,
+        .p-paginator-prev,
+        .p-paginator-next,
+        .p-paginator-last {
+            min-width: 36px;
+            height: 36px;
+            margin: 0;
+            border-radius: 50%;
+            border: 1px solid transparent;
+            background-color: transparent;
+            font-family: $font-family-primary;
+            font-size: $font-size-s;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+            @media screen and (max-width: 480px) {
+                min-width: 32px;
+                height: 32px;
+            }
+
+            &:focus-visible {
+                outline: none;
+                box-shadow: 0 0 0 2px rgba($color-blue-primary-dark, 0.3);
+            }
+        }
+
+        .p-paginator-pages .p-paginator-page {
+            // DIN digits sit high in their line box: nudge them to the visual center
+            padding-top: 2px;
+            color: $color-slate-700;
+            font-weight: $font-weight-medium;
+
+            &:not(.p-highlight):not(.p-disabled):hover {
+                background-color: $color-blue-50;
+                color: $color-blue-primary-dark;
+            }
+
+            &.p-highlight {
+                background-color: $color-blue-primary-dark;
+                border-color: $color-blue-primary-dark;
+                color: $color-white;
+                font-weight: $font-weight-bold;
+
+                &:hover {
+                    background-color: $color-blue-700;
+                    border-color: $color-blue-700;
+                    color: $color-white;
+                }
+            }
+        }
+
+        .p-paginator-first,
+        .p-paginator-prev,
+        .p-paginator-next,
+        .p-paginator-last {
+            color: $color-slate-600;
+
+            &:not(.p-disabled):hover {
+                background-color: $color-blue-50;
+                color: $color-blue-primary-dark;
+            }
+
+            &.p-disabled,
+            &:disabled {
+                background-color: transparent;
+                color: $color-slate-300;
+                opacity: 0.65;
+                cursor: default;
+            }
+        }
+
+        .p-dropdown {
+            height: 36px;
+            border-radius: 100px;
+            border: 1px solid $color-gray-light;
+            margin-left: 12px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            background: $color-white;
+
+            &:not(.p-disabled):hover {
+                border-color: $color-blue-primary-dark;
+            }
+
+            .p-dropdown-label {
+                padding: 0 4px 0 14px;
+                font-size: $font-size-s;
+                line-height: 34px;
+                color: $color-gray-dark;
+            }
+
+            .p-dropdown-trigger {
+                width: 2rem;
+                color: $color-placeholder;
+            }
+        }
+    }
+}
+
+#banner-message {
+    background-color: rgb(29, 105, 137);
+    color: white;
+    padding: 10px;
+
+    .heading-1 {
+        margin: 5px;
+    }
+}
+
+.collectives-list-filters {
+    padding: 0;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+
+    &-primary {
+        display: grid;
+        grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1fr) auto auto;
+        gap: 10px;
+        align-items: center;
+
+        > * {
+            min-width: 0;
+        }
+
+        @media screen and (max-width: $ui-screen-phone) {
+            grid-template-columns: minmax(0, 1fr) auto;
+
+            > .ui-multiselect,
+            > .ui-control {
+                grid-column: 1 / -1;
+            }
+        }
+    }
+
+    &-active {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+
+        .ui-button {
+            margin-left: auto;
+        }
+    }
+
+    &-active-label {
+        margin-right: 2px;
+        color: $color-placeholder;
+        font-size: $font-size-xs;
+        line-height: 1;
+    }
+
+    &-advanced {
+        padding: 16px;
+        border: 1px solid $color-slate-100;
+        border-radius: $ui-radius-field;
+        background: $color-slate-50;
+    }
+
+    // Also used in the drawer of the phones
+    &-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+
+        @media screen and (max-width: $ui-screen-tablet) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        @media screen and (max-width: $ui-screen-phone) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 14px;
+    }
+}
