@@ -239,19 +239,26 @@ def update_configuration(selected_folder):
 
     if not form.validate_on_submit():
         flash("Abandon de la configuration : erreur technique", "error")
+        return redirect(
+            url_for("technician.configuration", selected_folder=selected_folder)
+        )
 
     if item.type in [ConfigurationTypeEnum.Array, ConfigurationTypeEnum.Dictionnary]:
         try:
             item.content = yaml.safe_load(form.content.data)
-        except json.decoder.JSONDecodeError as ex:
+        except yaml.YAMLError as ex:
             flash(str(ex), "error")
-            return redirect(url_for("technician.configuration"))
+            return redirect(
+                url_for("technician.configuration", selected_folder=selected_folder)
+            )
     elif item.hidden and form.content.data == "*****":
         flash(
             "Abandon de la mise à jour, la valeur ne semble pas avoir été renseignée (champ *****)",
             "error",
         )
-        redirect(url_for("technician.configuration"))
+        return redirect(
+            url_for("technician.configuration", selected_folder=selected_folder)
+        )
     elif item.type in [ConfigurationTypeEnum.File, ConfigurationTypeEnum.SecretFile]:
         file_name = secure_filename(form.content.data.filename)
 
