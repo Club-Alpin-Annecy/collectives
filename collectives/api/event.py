@@ -29,6 +29,18 @@ from collectives.models import (
 from collectives.utils.access import valid_user
 from collectives.utils.time import current_time, parse_api_date
 
+AUTOCOMPLETE_DEFAULT_RESULTS = 12
+"""Number of events suggested when the request does not ask for a number.
+
+:type: int
+"""
+
+AUTOCOMPLETE_MAX_RESULTS = 20
+"""Maximum number of events suggested by one autocompletion request.
+
+:type: int
+"""
+
 
 def filter_hidden_events(query):
     """Update a SQLAlchemy query object with a filter that
@@ -265,14 +277,20 @@ def _sql_normalized_title():
 
 
 @blueprint.route("/event/autocomplete/")
+@valid_user(True)
 def autocomplete_event():
     """API endpoint for event autocompletion.
+
+    Requires a logged-in user, and only suggests the events this user is allowed
+    to see (see :py:func:`filter_hidden_events`).
 
     At least 2 characters are required to make a name search.
 
     :param string q: Search string. Either the event id (or ``#id``), or a
                      substring from the title. Accents and punctuation are ignored.
-    :param int l: Maximum number of returned items.
+    :param int l: Maximum number of returned items (default
+                  ``AUTOCOMPLETE_DEFAULT_RESULTS``, bounded to
+                  ``AUTOCOMPLETE_MAX_RESULTS``).
     :param list[int] aid: List of activity ids to include. Empty means include
                           events for any activity
     :param list[int] eid: List of event ids to exclude
@@ -303,11 +321,12 @@ def autocomplete_event():
     normalized = _normalize_search_term(search_term)
 
     if event_id is not None or len(normalized) >= 2:
-        limit = request.args.get("l", type=int) or 12
+        limit = request.args.get("l", type=int) or AUTOCOMPLETE_DEFAULT_RESULTS
+        limit = min(max(limit, 1), AUTOCOMPLETE_MAX_RESULTS)
         activity_ids = request.args.getlist("aid", type=int)
         excluded_ids = request.args.getlist("eid", type=int)
 
-        query = Event.query
+        query = filter_hidden_events(Event.query)
 
         if explicit_id_lookup and event_id is not None:
             # "#N" pattern: look up by id only, no title search
@@ -317,8 +336,8 @@ def autocomplete_event():
             # plus the normalized term against a SQL-side normalized title
             # so that "ecole d aventure" matches "École d'aventure", etc.
             search_clause = or_(
-                Event.title.ilike(f"%{search_term}%"),
-                _sql_normalized_title().ilike(f"%{normalized}%"),
+                Event.title.icontains(search_term, autoescape=True),
+                _sql_normalized_title().icontains(normalized, autoescape=True),
             )
             if event_id is not None:
                 search_clause = or_(search_clause, Event.id == event_id)
