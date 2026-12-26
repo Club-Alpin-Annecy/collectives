@@ -2,7 +2,9 @@
 
 # pylint: disable=unused-argument
 from datetime import timedelta
+from types import SimpleNamespace
 
+import pytest
 from flask import url_for
 
 from collectives.models import (
@@ -13,7 +15,8 @@ from collectives.models import (
     RegistrationStatus,
     db,
 )
-from collectives.utils.payment_provider import payline
+from collectives.utils.payment_provider import RefundResult, payline
+from collectives.utils.time import current_time
 from tests import utils
 from tests.fixtures.client import login
 
@@ -602,3 +605,188 @@ def test_pending_helloasso_payment_accepted(
     payment = db.session.get(Payment, payment.id)
     assert payment.status == PaymentStatus.Approved
     assert payment.registration.status == RegistrationStatus.Active
+
+
+def test_process_idempotent_and_locks_row(
+    user1_client, paying_event, payline_monkeypatch, monkeypatch
+):
+    """Test that process() locks the payment row and does not finalize a
+    payment that has already been finalized."""
+    payment = _initiate_payline_payment(user1_client, paying_event)
+    token = payment.processor_token
+
+    for_update_calls = []
+    original_with_for_update = db.Query.with_for_update
+
+    def spy_with_for_update(self, *args, **kwargs):
+        for_update_calls.append(self)
+        return original_with_for_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(db.Query, "with_for_update", spy_with_for_update)
+
+    # First callback finalizes the payment
+    response = user1_client.get(f"/payment/notify?token={token}")
+    assert response.status_code == 200
+    assert len(for_update_calls) >= 1
+    db.session.refresh(payment)
+    assert payment.status == PaymentStatus.Approved
+    first_finalization = payment.finalization_time
+
+    # Subsequent callbacks (notify and browser process) must not re-fetch remote status
+    def fail_if_called(_payment):
+        raise AssertionError("retrieve_remote_status called on finalized payment")
+
+    monkeypatch.setattr(
+        "collectives.routes.payment.retrieve_remote_status", fail_if_called
+    )
+
+    response = user1_client.get(f"/payment/notify?token={token}")
+    assert response.status_code == 200
+
+    response = user1_client.get(f"/payment/process?token={token}")
+    assert response.status_code == 302
+    assert response.location == f"/collectives/{paying_event.id}-"
+
+    db.session.refresh(payment)
+    assert payment.status == PaymentStatus.Approved
+    assert payment.finalization_time == first_finalization
+
+
+def _make_approved_online_payment(item, price, buyer, reporter, ref, token):
+    """Creates an approved Payline payment ready to be refunded."""
+    payment = Payment()
+    payment.item_price_id = price.id
+    payment.payment_item_id = item.id
+    payment.buyer_id = buyer.id
+    payment.reporter_id = reporter.id
+    payment.payment_type = PaymentType.Payline
+    payment.status = PaymentStatus.Approved
+    payment.creation_time = current_time()
+    payment.finalization_time = current_time()
+    payment.amount_charged = price.amount
+    payment.amount_paid = price.amount
+    payment.processor_order_ref = ref
+    payment.processor_token = token
+    payment.raw_metadata = "{}"
+    return payment
+
+
+def test_refund_all_commits_per_payment_and_is_idempotent(
+    app, user1_client, admin_user, user2, paying_event, enable_payment, monkeypatch
+):
+    """Test that refund_all() locks and commits each payment individually so a
+    mid-loop failure does not roll back earlier refunds or cause double-refunds."""
+    Configuration.get_item("REFUND_ENABLED").content = True
+    Configuration.uncache("REFUND_ENABLED")
+
+    item = paying_event.payment_items[0]
+    price = item.prices[0]
+
+    p1 = _make_approved_online_payment(
+        item, price, user1_client.user, admin_user, "ORDER-1", "TOKEN-1"
+    )
+    p2 = _make_approved_online_payment(
+        item, price, user2, admin_user, "ORDER-2", "TOKEN-2"
+    )
+    db.session.add_all([p1, p2])
+    db.session.commit()
+    p1_id, p2_id = p1.id, p2.id
+
+    refunded_ids = []
+    fail_on_second = True
+
+    def fake_do_refund(payment):
+        nonlocal fail_on_second
+        refunded_ids.append(payment.id)
+        if payment.id == p2_id and fail_on_second:
+            fail_on_second = False
+            raise RuntimeError("transient provider outage")
+        return RefundResult(accepted=True, raw_metadata='{"ok": true}')
+
+    provider = SimpleNamespace(do_refund=fake_do_refund)
+    monkeypatch.setattr(
+        "collectives.routes.payment.get_provider_by_name", lambda _pt: provider
+    )
+
+    login(user1_client, admin_user, app.config["ADMINPWD"])
+
+    # First attempt: p1 succeeds and is committed, p2 raises mid-loop
+    with pytest.raises(RuntimeError, match="transient provider outage"):
+        user1_client.post(f"/payment/refund_all/{paying_event.id}")
+
+    db.session.expire_all()
+    assert db.session.get(Payment, p1_id).status == PaymentStatus.Refunded
+    assert db.session.get(Payment, p2_id).status == PaymentStatus.Approved
+    assert refunded_ids == [p1_id, p2_id]
+
+    # Retry: only p2 must be refunded; p1 must not be refunded twice
+    refunded_ids.clear()
+    response = user1_client.post(f"/payment/refund_all/{paying_event.id}")
+    assert response.status_code == 302
+    assert refunded_ids == [p2_id]
+
+    db.session.expire_all()
+    assert db.session.get(Payment, p1_id).status == PaymentStatus.Refunded
+    assert db.session.get(Payment, p2_id).status == PaymentStatus.Refunded
+
+    # Third call: nothing left to refund
+    refunded_ids.clear()
+    response = user1_client.post(f"/payment/refund_all/{paying_event.id}")
+    assert response.status_code == 302
+    assert refunded_ids == []
+
+
+def test_refund_all_skips_payment_already_refunded_before_lock(
+    app, user1_client, admin_user, paying_event, enable_payment, monkeypatch
+):
+    """Test that refund_all() re-verifies payment status after acquiring the
+    row lock and skips payments refunded concurrently."""
+    Configuration.get_item("REFUND_ENABLED").content = True
+    Configuration.uncache("REFUND_ENABLED")
+
+    item = paying_event.payment_items[0]
+    price = item.prices[0]
+
+    p1 = _make_approved_online_payment(
+        item,
+        price,
+        user1_client.user,
+        admin_user,
+        "ORDER-CONCURRENT",
+        "TOKEN-CONCURRENT",
+    )
+    db.session.add(p1)
+    db.session.commit()
+    p1_id = p1.id
+
+    refunded_ids = []
+    provider = SimpleNamespace(
+        do_refund=lambda payment: (
+            refunded_ids.append(payment.id)
+            or RefundResult(accepted=True, raw_metadata="{}")
+        )
+    )
+    monkeypatch.setattr(
+        "collectives.routes.payment.get_provider_by_name", lambda _pt: provider
+    )
+
+    # Simulate a concurrent worker refunding the payment between the ID scan
+    # and the per-row locked fetch inside the loop.
+    original_with_for_update = db.Query.with_for_update
+
+    def mark_refunded_on_lock(self, *args, **kwargs):
+        db.session.execute(
+            db.update(Payment)
+            .where(Payment.id == p1_id)
+            .values(status=PaymentStatus.Refunded)
+        )
+        db.session.commit()
+        return original_with_for_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(db.Query, "with_for_update", mark_refunded_on_lock)
+
+    login(user1_client, admin_user, app.config["ADMINPWD"])
+    response = user1_client.post(f"/payment/refund_all/{paying_event.id}")
+    assert response.status_code == 302
+    assert refunded_ids == []
+    assert db.session.get(Payment, p1_id).status == PaymentStatus.Refunded
