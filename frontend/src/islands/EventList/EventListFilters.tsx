@@ -1,15 +1,49 @@
 import { searchLeaders } from "@/api/events";
-import "@/components/ui/datepicker.scss";
-import { FilterDropdownSelect } from "@/components/FilterDropdownSelect";
-import { EventListActivityFilter } from "@/islands/EventList/EventListActivityFilter";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { ControlBox } from "@/components/ui/ControlBox";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { Field, useFieldControl } from "@/components/ui/Field";
+import { MultiSelect } from "@/components/ui/MultiSelect";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Sheet, useOverlayParent } from "@/components/ui/Sheet";
+import { Switch } from "@/components/ui/Switch";
+import { TextInput } from "@/components/ui/TextInput";
+import { ToggleButton } from "@/components/ui/ToggleButton";
 import type { ActivityGroup, EventFiltersState, NamedOption } from "@/types/event";
 import { AutoComplete, type AutoCompleteCompleteEvent } from "primereact/autocomplete";
-import { Calendar } from "primereact/calendar";
-import { Chip } from "primereact/chip";
 import { useMemo, useState } from "react";
+
+const LEGACY_SERVICES = "__services";
+// $ui-screen-phone
+const PHONE_QUERY = "(max-width: 700px)";
+
+const EMPTY_FILTERS: EventFiltersState = {
+  activities: [],
+  eventTypes: [],
+  eventTags: [],
+  date: null,
+  title: "",
+  leader: "",
+  displayCancelled: false,
+};
 
 const isSet = (value: unknown): boolean =>
   Array.isArray(value) ? value.length > 0 : Boolean(value);
+
+const iconUrl = (name: string) => `/static/caf/icon/${name}.svg`;
+
+const withIcon = (option: NamedOption) => ({ ...option, icon: iconUrl(option.id) });
+
+export function normalizeSavedActivities(saved: string[], groups: ActivityGroup[]): string[] {
+  const known = new Set(groups.flatMap((group) => group.items.map((item) => item.id)));
+  const services =
+    groups.find((group) => group.kind === "Service")?.items.map((item) => item.id) || [];
+
+  return saved
+    .flatMap((id) => (id === LEGACY_SERVICES ? services : [id]))
+    .filter((id) => known.has(id));
+}
 
 export function pruneUnknownOptions(
   selected: string[] | undefined,
@@ -18,12 +52,65 @@ export function pruneUnknownOptions(
   return (selected || []).filter((id) => options.some((option) => option.id === id));
 }
 
+export type EventListViewMode = "cards" | "list";
+
+interface LeaderInputProps {
+  value: string;
+  onChange: (leader: string) => void;
+  compact?: boolean;
+}
+
+/** Name of a leader, with suggestions. */
+function LeaderInput({ value, onChange, compact }: LeaderInputProps) {
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const { id } = useFieldControl({});
+  const { appendTo, slot } = useOverlayParent();
+
+  const complete = async ({ query }: AutoCompleteCompleteEvent) => {
+    if (!query) {
+      return;
+    }
+    const results = await searchLeaders(query);
+    setSuggestions(results.map((item) => item.full_name));
+  };
+
+  return (
+    <>
+      <ControlBox icon={<i className="pi pi-user" />} compact={compact}>
+        <AutoComplete
+          inputId={id}
+          value={value}
+          suggestions={suggestions}
+          completeMethod={complete}
+          onChange={(event) => onChange(event.value || "")}
+          placeholder="Nom de l'encadrant"
+          appendTo={appendTo}
+          panelClassName="ui-panel"
+        />
+      </ControlBox>
+      {slot}
+    </>
+  );
+}
+
+function ResetButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="text" compact icon={<i className="pi pi-times" />} onClick={onClick}>
+      <span>
+        Tout effacer<span className="visually-hidden"> les filtres</span>
+      </span>
+    </Button>
+  );
+}
+
 export interface EventListFiltersProps {
   filters: EventFiltersState;
   activityGroups: ActivityGroup[];
   eventTypes: NamedOption[];
   eventTags: NamedOption[];
+  viewMode: EventListViewMode;
   onFiltersChange: (next: EventFiltersState) => void;
+  onViewModeChange: (mode: EventListViewMode) => void;
 }
 
 export function EventListFilters({
@@ -31,85 +118,95 @@ export function EventListFilters({
   activityGroups,
   eventTypes,
   eventTags,
+  viewMode,
   onFiltersChange,
+  onViewModeChange,
 }: EventListFiltersProps) {
-  const [leaderSuggestions, setLeaderSuggestions] = useState<string[]>([]);
-  const [displayMoreFilters, setDisplayMoreFilters] = useState<boolean>(false);
+  // Where the advanced filters are open: in the page, or in a drawer on phones
+  const [advancedIn, setAdvancedIn] = useState<"page" | "sheet" | null>(null);
 
-  const advancedFilterCount = useMemo(() => {
-    const advancedValues = [
-      filters.eventTypes,
-      filters.eventTags,
-      filters.date,
-      filters.leader,
-      filters.displayCancelled,
-    ];
-    return advancedValues.filter(isSet).length;
-  }, [
-    filters.date,
-    filters.displayCancelled,
-    filters.eventTags,
-    filters.eventTypes,
-    filters.leader,
-  ]);
-
-  const activeFilterCount = useMemo(() => {
-    const filterValues = [
-      filters.activities,
-      filters.title,
-      filters.eventTypes,
-      filters.eventTags,
-      filters.date,
-      filters.leader,
-      filters.displayCancelled,
-    ];
-    return filterValues.filter(isSet).length;
-  }, [
-    filters.activities,
-    filters.date,
-    filters.displayCancelled,
-    filters.eventTags,
-    filters.eventTypes,
-    filters.leader,
-    filters.title,
-  ]);
-
-  const selectedTypeOptions = useMemo(
-    () => eventTypes.filter((opt) => filters.eventTypes.includes(opt.id)),
-    [eventTypes, filters.eventTypes],
+  const activityOptions = useMemo(
+    () =>
+      activityGroups.map((group) => ({
+        label: group.label,
+        items: group.items.map(({ id, name, icon }) => ({ id, name, icon: iconUrl(icon) })),
+      })),
+    [activityGroups],
   );
+  const typeOptions = useMemo(() => eventTypes.map(withIcon), [eventTypes]);
+  const tagOptions = useMemo(() => eventTags.map(withIcon), [eventTags]);
 
-  const selectedTagOptions = useMemo(
-    () => eventTags.filter((opt) => filters.eventTags.includes(opt.id)),
-    [eventTags, filters.eventTags],
-  );
+  const advancedCount = [
+    filters.eventTypes,
+    filters.eventTags,
+    filters.date,
+    filters.leader,
+    filters.displayCancelled,
+  ].filter(isSet).length;
+  const hasFilters = advancedCount > 0 || isSet(filters.activities) || isSet(filters.title);
 
-  const updateFilters = (patch: Partial<EventFiltersState>) => {
-    onFiltersChange({
-      ...filters,
-      ...patch,
-    });
-  };
+  const updateFilters = (patch: Partial<EventFiltersState>) =>
+    onFiltersChange({ ...filters, ...patch });
+  const resetFilters = () => onFiltersChange(EMPTY_FILTERS);
 
-  const resetFilters = () => {
-    onFiltersChange({
-      activities: [],
-      eventTypes: [],
-      eventTags: [],
-      date: null,
-      title: "",
-      leader: "",
-      displayCancelled: false,
-    });
-  };
-
-  const handleLeaderComplete = async (event: AutoCompleteCompleteEvent) => {
-    if (!event.query) {
+  const toggleAdvanced = () => {
+    if (advancedIn) {
+      setAdvancedIn(null);
       return;
     }
-    const results = await searchLeaders(event.query);
-    setLeaderSuggestions(results.map((item) => item.full_name));
+    setAdvancedIn(window.matchMedia?.(PHONE_QUERY).matches ? "sheet" : "page");
   };
+
+  const compact = advancedIn === "page";
+  const advancedFields = (
+    <div className="collectives-list-filters-grid">
+      <Field id="filter-type" label="Type d'événement">
+        <MultiSelect
+          label="Filtrer par type d'événement"
+          placeholder="Tous types"
+          options={typeOptions}
+          value={filters.eventTypes}
+          onChange={(eventTypes) => updateFilters({ eventTypes })}
+          maxChips={1}
+          compact={compact}
+        />
+      </Field>
+      <Field id="filter-tag" label="Labels">
+        <MultiSelect
+          label="Filtrer par label"
+          placeholder="Tous labels"
+          options={tagOptions}
+          value={filters.eventTags}
+          onChange={(eventTags) => updateFilters({ eventTags })}
+          maxChips={1}
+          compact={compact}
+        />
+      </Field>
+      <Field id="filter-date" label="À partir du">
+        <DatePicker
+          value={filters.date}
+          onChange={(date) => updateFilters({ date })}
+          placeholder="Aujourd'hui"
+          compact={compact}
+        />
+      </Field>
+      <Field id="filter-leader" label="Encadrant">
+        <LeaderInput
+          value={filters.leader}
+          onChange={(leader) => updateFilters({ leader })}
+          compact={compact}
+        />
+      </Field>
+    </div>
+  );
+  const cancelledSwitch = (
+    <Switch
+      checked={filters.displayCancelled}
+      onChange={(displayCancelled) => updateFilters({ displayCancelled })}
+    >
+      Afficher les sorties annulées
+    </Switch>
+  );
 
   return (
     <div
@@ -119,229 +216,120 @@ export function EventListFilters({
       aria-label="Filtrer les collectives"
     >
       <div className="collectives-list-filters-primary">
-        <EventListActivityFilter
-          groups={activityGroups}
+        <MultiSelect
+          label="Filtrer par activité"
+          placeholder="Toutes activités"
+          groups={activityOptions}
           value={filters.activities}
           onChange={(activities) => updateFilters({ activities })}
+          compact
         />
-
-        <label className="borders collectives-list-filters-search" htmlFor="filter-title">
-          <i className="pi pi-search" />
-          <span className="visually-hidden">Titre de la collective</span>
-          <input
-            id="filter-title"
-            type="text"
-            value={filters.title}
-            onChange={(e) => updateFilters({ title: e.target.value })}
-            placeholder="Rechercher par titre…"
-          />
-          {filters.title && (
-            <button
-              type="button"
-              className="input-clear-btn"
-              aria-label="Effacer le titre"
-              onClick={(e) => {
-                e.preventDefault();
-                updateFilters({ title: "" });
-              }}
-            >
-              <i className="pi pi-times" />
-            </button>
-          )}
-        </label>
-
-        <button
-          type="button"
-          className={`toggle-button collectives-list-filters-toggle-label${
-            displayMoreFilters || advancedFilterCount > 0 ? " enabled" : ""
-          }`}
-          onClick={() => setDisplayMoreFilters((prev) => !prev)}
-          aria-expanded={displayMoreFilters}
-          aria-controls="collectives-advanced-filters"
+        <TextInput
+          aria-label="Titre de la collective"
+          placeholder="Rechercher par titre…"
+          icon={<i className="pi pi-search" />}
+          value={filters.title}
+          onChange={(title) => updateFilters({ title })}
+          clearable
+          compact
+        />
+        <ToggleButton
+          icon={<i className="pi pi-sliders-h" />}
+          active={advancedIn !== null || advancedCount > 0}
+          count={advancedIn ? 0 : advancedCount}
+          countLabel="filtre(s) masqué(s) actif(s)"
+          aria-expanded={advancedIn !== null}
+          aria-controls={advancedIn ? "collectives-advanced-filters" : undefined}
+          onClick={toggleAdvanced}
         >
-          <i className="pi pi-sliders-h" />
-          <span>Filtres avancés</span>
-          {!displayMoreFilters && advancedFilterCount > 0 && (
-            <span className="filter-badge">
-              {advancedFilterCount}
-              <span className="visually-hidden"> filtre(s) masqué(s) actif(s)</span>
-            </span>
-          )}
-        </button>
+          Filtres avancés
+        </ToggleButton>
+        <SegmentedControl
+          label="Mode d'affichage"
+          options={[
+            { value: "cards", label: "Cartes", icon: <i className="pi pi-th-large" /> },
+            { value: "list", label: "Liste", icon: <i className="pi pi-list" /> },
+          ]}
+          value={viewMode}
+          onChange={onViewModeChange}
+        />
       </div>
 
-      {!displayMoreFilters && advancedFilterCount > 0 && (
-        <div className="collectives-list-filters-active-chips" aria-label="Filtres actifs">
-          <span className="active-chips-label">Filtres actifs :</span>
-          {selectedTypeOptions.map((opt) => (
-            <Chip
-              key={`type-${opt.id}`}
-              className="active-filter-chip"
-              label={opt.name}
-              image={`/static/caf/icon/${opt.id}.svg`}
-              removable
-              onRemove={() => {
-                updateFilters({
-                  eventTypes: filters.eventTypes.filter((id) => id !== opt.id),
-                });
-                return false;
-              }}
-            />
-          ))}
-          {selectedTagOptions.map((opt) => (
-            <Chip
-              key={`tag-${opt.id}`}
-              className="active-filter-chip"
-              label={opt.name}
-              image={`/static/caf/icon/${opt.id}.svg`}
-              removable
-              onRemove={() => {
-                updateFilters({
-                  eventTags: filters.eventTags.filter((id) => id !== opt.id),
-                });
-                return false;
-              }}
-            />
-          ))}
+      {advancedIn !== "page" && advancedCount > 0 && (
+        <div className="collectives-list-filters-active">
+          <span className="collectives-list-filters-active-label">Filtres actifs :</span>
+          {typeOptions
+            .filter((option) => filters.eventTypes.includes(option.id))
+            .map((option) => (
+              <Chip
+                key={`type-${option.id}`}
+                icon={option.icon}
+                onRemove={() =>
+                  updateFilters({
+                    eventTypes: filters.eventTypes.filter((id) => id !== option.id),
+                  })
+                }
+              >
+                {option.name}
+              </Chip>
+            ))}
+          {tagOptions
+            .filter((option) => filters.eventTags.includes(option.id))
+            .map((option) => (
+              <Chip
+                key={`tag-${option.id}`}
+                icon={option.icon}
+                onRemove={() =>
+                  updateFilters({ eventTags: filters.eventTags.filter((id) => id !== option.id) })
+                }
+              >
+                {option.name}
+              </Chip>
+            ))}
           {filters.date && (
-            <Chip
-              className="active-filter-chip"
-              label={`Depuis : ${filters.date.toLocaleDateString("fr-FR")}`}
-              removable
-              onRemove={() => {
-                updateFilters({ date: null });
-                return false;
-              }}
-            />
+            <Chip onRemove={() => updateFilters({ date: null })}>
+              {`Depuis : ${filters.date.toLocaleDateString("fr-FR")}`}
+            </Chip>
           )}
           {filters.leader && (
-            <Chip
-              className="active-filter-chip"
-              label={`Encadrant : ${filters.leader}`}
-              removable
-              onRemove={() => {
-                updateFilters({ leader: "" });
-                return false;
-              }}
-            />
+            <Chip onRemove={() => updateFilters({ leader: "" })}>
+              {`Encadrant : ${filters.leader}`}
+            </Chip>
           )}
           {filters.displayCancelled && (
-            <Chip
-              className="active-filter-chip"
-              label="Sorties annulées incluses"
-              removable
-              onRemove={() => {
-                updateFilters({ displayCancelled: false });
-                return false;
-              }}
-            />
+            <Chip onRemove={() => updateFilters({ displayCancelled: false })}>
+              Sorties annulées incluses
+            </Chip>
           )}
-          <button type="button" className="drawer-reset-btn reset-filters" onClick={resetFilters}>
-            <i className="pi pi-times" />
-            <span>Tout effacer</span>
-            <span className="visually-hidden"> les filtres</span>
-          </button>
+          <ResetButton onClick={resetFilters} />
         </div>
       )}
 
-      {displayMoreFilters && (
-        <div id="collectives-advanced-filters" className="collectives-list-filters-drawer">
-          <div className="collectives-list-filters-grid">
-            <div className="filter-field">
-              <span className="filter-field-label">Type d&apos;événement</span>
-              <FilterDropdownSelect
-                id="filter-type"
-                className="select-type"
-                placeholder="Tous types"
-                ariaLabel="Filtrer par type d'événement"
-                options={eventTypes}
-                value={filters.eventTypes}
-                onChange={(eventTypes) => updateFilters({ eventTypes })}
-                getIconUrl={(item) => `/static/caf/icon/${item.id}.svg`}
-              />
-            </div>
-
-            <div className="filter-field">
-              <span className="filter-field-label">Labels</span>
-              <FilterDropdownSelect
-                id="filter-tag"
-                className="select-tag"
-                placeholder="Tous labels"
-                ariaLabel="Filtrer par label"
-                options={eventTags}
-                value={filters.eventTags}
-                onChange={(eventTags) => updateFilters({ eventTags })}
-                getIconUrl={(item) => `/static/caf/icon/${item.id}.svg`}
-              />
-            </div>
-
-            <div className="filter-field">
-              <label className="filter-field-label" htmlFor="filter-date">
-                À partir du
-              </label>
-              <div className="drawer-input-box">
-                <i className="pi pi-calendar" />
-                <Calendar
-                  inputId="filter-date"
-                  dateFormat="dd/mm/yy"
-                  value={filters.date}
-                  onChange={(e) => updateFilters({ date: e.value ?? null })}
-                  placeholder="Aujourd'hui"
-                  appendTo={() => document.body}
-                  panelClassName="ui-datepicker__panel"
-                  showButtonBar
-                />
-              </div>
-            </div>
-
-            <div className="filter-field">
-              <label className="filter-field-label" htmlFor="filter-leader">
-                Encadrant
-              </label>
-              <div className="drawer-input-box drawer-autocomplete-box">
-                <i className="pi pi-user" />
-                <AutoComplete
-                  inputId="filter-leader"
-                  value={filters.leader}
-                  suggestions={leaderSuggestions}
-                  completeMethod={handleLeaderComplete}
-                  onChange={(e) => updateFilters({ leader: e.value || "" })}
-                  placeholder="Nom de l'encadrant"
-                  aria-label="Rechercher un encadrant"
-                  appendTo={() => document.body}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="collectives-list-filters-drawer-footer">
-            <button
-              type="button"
-              id="cancelled"
-              role="switch"
-              aria-checked={filters.displayCancelled}
-              className={`cancelled-switch-btn${filters.displayCancelled ? " is-checked" : ""}`}
-              onClick={() => updateFilters({ displayCancelled: !filters.displayCancelled })}
-            >
-              <span className="cancelled-switch-track" aria-hidden="true">
-                <span className="cancelled-switch-thumb" />
-              </span>
-              <span className="cancelled-switch-label">Afficher les sorties annulées</span>
-            </button>
-
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                className="drawer-reset-btn reset-filters"
-                onClick={resetFilters}
-              >
-                <i className="pi pi-times" />
-                <span>Tout effacer</span>
-                <span className="visually-hidden"> les filtres</span>
-              </button>
-            )}
+      {advancedIn === "page" && (
+        <div id="collectives-advanced-filters" className="collectives-list-filters-advanced">
+          {advancedFields}
+          <div className="collectives-list-filters-footer">
+            {cancelledSwitch}
+            {hasFilters && <ResetButton onClick={resetFilters} />}
           </div>
         </div>
+      )}
+
+      {advancedIn === "sheet" && (
+        <Sheet
+          id="collectives-advanced-filters"
+          title="Filtres avancés"
+          onClose={() => setAdvancedIn(null)}
+          footer={
+            <>
+              {hasFilters && <ResetButton onClick={resetFilters} />}
+              <Button onClick={() => setAdvancedIn(null)}>Voir les sorties</Button>
+            </>
+          }
+        >
+          {advancedFields}
+          {cancelledSwitch}
+        </Sheet>
       )}
     </div>
   );

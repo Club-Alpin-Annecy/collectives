@@ -18,7 +18,6 @@ export interface NamedOption {
 
 export interface SiteParams {
   coverLogo: string;
-  arrowDown: string;
   bannerMessage: string;
 }
 
@@ -46,6 +45,8 @@ export interface EventItem {
   end: string;
   num_slots: number;
   num_online_slots: number;
+  registration_open_time?: string | null;
+  registration_close_time?: string | null;
   free_slots: number;
   occupied_slots: number;
   photo_uri: string;

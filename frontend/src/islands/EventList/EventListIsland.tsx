@@ -1,17 +1,35 @@
 import { getEvents } from "@/api/events";
-import { normalizeSavedActivities } from "@/islands/EventList/EventListActivityFilter";
-import { EventListFilters, pruneUnknownOptions } from "@/islands/EventList/EventListFilters";
+import {
+  EventListFilters,
+  type EventListViewMode,
+  normalizeSavedActivities,
+  pruneUnknownOptions,
+} from "@/islands/EventList/EventListFilters";
 import { EventListItem } from "@/islands/EventList/EventListItem";
+import { EventListLegacyItem } from "@/islands/EventList/EventListLegacyItem";
+import { EventListLegacySkeleton } from "@/islands/EventList/EventListLegacySkeleton";
 import { EventListSkeleton } from "@/islands/EventList/EventListSkeleton";
 import type { EventFiltersState, EventItem, EventListProps } from "@/types/event";
 import { Accordion, AccordionTab } from "primereact/accordion";
 import { Paginator, type PaginatorPageChangeEvent } from "primereact/paginator";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import "./EventList.scss";
+import "./EventListLegacy.scss";
 
 const FILTERS_STORAGE_KEY = "eventlist-filters";
+const VIEW_MODE_STORAGE_KEY = "eventlist-view-mode";
 const DEFAULT_PAGE_SIZE = 25;
 const TEXT_FILTER_DEBOUNCE_MS = 300;
+// Opacity of the dark layer over the cover photo once it is fully scrolled
+const COVER_MAX_DIM = 0.55;
 
 export function formatEventGroupDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -71,12 +89,25 @@ function loadInitialFilters(props: EventListProps): EventFiltersState {
   };
 }
 
+function loadInitialViewMode(): EventListViewMode {
+  if (typeof window === "undefined") {
+    return "cards";
+  }
+  try {
+    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "list" ? "list" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+
 export default function EventListIsland(props: EventListProps) {
   const startingPage = useMemo(() => getStartingPageFromHash(), []);
   const eventListRef = useRef<HTMLDivElement>(null);
   const eventsTopRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
   // Event to keep at the same place on screen after the next load
-  const scrollAnchorRef = useRef<{ id: number; top: number } | null>(null);
+  const scrollAnchorRef = useRef<{ id: number; top: number; awaitingData: boolean } | null>(null);
+  const [keepListWhileLoading, setKeepListWhileLoading] = useState<boolean>(false);
 
   const [eventParams, setEventParams] = useState({
     page: startingPage,
@@ -87,25 +118,47 @@ export default function EventListIsland(props: EventListProps) {
   const [eventFilters, setEventFilters] = useState<EventFiltersState>(() =>
     loadInitialFilters(props),
   );
+  const [viewMode, setViewMode] = useState<EventListViewMode>(() => loadInitialViewMode());
+  // Defer swapping the event grid/list DOM so the switch thumb slides without stalling
+  const renderedViewMode = useDeferredValue(viewMode);
   // Filters sent to the server: text criteria are debounced, the others apply at once
   const [requestFilters, setRequestFilters] = useState<EventFiltersState>(eventFilters);
   const lastTextRef = useRef(JSON.stringify([eventFilters.title, eventFilters.leader]));
   const [loading, setLoading] = useState<boolean>(true);
   const [groupedEvents, setGroupedEvents] = useState<Record<string, EventItem[]>>({});
+  const [openTabs, setOpenTabs] = useState<number[]>([]);
   const [eventCount, setEventCount] = useState<number>(0);
-
-  const gotoEvents = useCallback(() => {
-    eventListRef.current?.scrollIntoView?.({ behavior: "smooth" });
-  }, []);
 
   // Smooth scroll to the first event, below the banner message and the filters
   const gotoFirstEvent = useCallback(() => {
     eventsTopRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, []);
 
+  // Expose the scroll progress over the cover to CSS: motto fade and photo dimming
   useEffect(() => {
-    gotoEvents();
-  }, [gotoEvents]);
+    const cover = coverRef.current;
+    if (!cover || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const progress = Math.min(1, Math.max(0, window.scrollY / (cover.offsetHeight || 1)));
+      cover.style.setProperty("--p", progress.toFixed(3));
+      cover.style.setProperty("--dim", (progress * COVER_MAX_DIM).toFixed(3));
+    };
+    const schedule = () => {
+      frame ||= window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -117,6 +170,17 @@ export default function EventListIsland(props: EventListProps) {
       // Ignore storage quota errors
     }
   }, [eventFilters]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [viewMode]);
 
   // Typing a title or a leader name sends a single request once the user pauses
   useEffect(() => {
@@ -140,12 +204,18 @@ export default function EventListIsland(props: EventListProps) {
         if (!active) {
           return;
         }
-        setGroupedEvents(groupEventsByDate(response.data || []));
+        const grouped = groupEventsByDate(response.data || []);
+        if (scrollAnchorRef.current) {
+          scrollAnchorRef.current.awaitingData = false;
+        }
+        setGroupedEvents(grouped);
+        setOpenTabs(Object.keys(grouped).map((_, index) => index));
         setEventCount(response.total ?? (response.last_page || 0) * eventParams.pageSize);
       })
       .finally(() => {
         if (active) {
           setLoading(false);
+          setKeepListWhileLoading(false);
         }
       });
 
@@ -157,7 +227,7 @@ export default function EventListIsland(props: EventListProps) {
   // Put the remembered event back where it was on screen, or go to the top of the list
   useLayoutEffect(() => {
     const anchor = scrollAnchorRef.current;
-    if (loading || !anchor) {
+    if (loading || !anchor || anchor.awaitingData) {
       return;
     }
     scrollAnchorRef.current = null;
@@ -166,7 +236,10 @@ export default function EventListIsland(props: EventListProps) {
       gotoFirstEvent();
       return;
     }
-    window.scrollBy(0, element.getBoundingClientRect().top - anchor.top);
+    const delta = element.getBoundingClientRect().top - anchor.top;
+    if (delta !== 0) {
+      window.scrollBy(0, delta);
+    }
   }, [loading, gotoFirstEvent]);
 
   const handlePaginatorChange = (pageState: PaginatorPageChangeEvent) => {
@@ -181,7 +254,12 @@ export default function EventListIsland(props: EventListProps) {
       scrollAnchorRef.current = {
         id: lastEvent.id,
         top: lastElement.getBoundingClientRect().top,
+        awaitingData: true,
       };
+      setKeepListWhileLoading(true);
+    } else {
+      scrollAnchorRef.current = null;
+      setKeepListWhileLoading(false);
     }
     setEventParams({
       page: pageNumber,
@@ -197,21 +275,12 @@ export default function EventListIsland(props: EventListProps) {
   };
 
   const dateKeys = Object.keys(groupedEvents);
-  const allPanelIndices = useMemo(() => dateKeys.map((_, index) => index), [dateKeys]);
 
   return (
-    <>
-      <div id="cover">
+    <div className="event-list-page">
+      <div ref={coverRef} id="cover" className="cover--parallax">
         <div>
           <img src={props.siteParams.coverLogo} className="motto" alt="L'esprit club alpin" />
-          <br />
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: Preserves existing cover arrow img markup */}
-          <img
-            src={props.siteParams.arrowDown}
-            className="arrow"
-            alt="Aller à la liste des événements"
-            onClick={gotoEvents}
-          />
         </div>
       </div>
 
@@ -234,18 +303,34 @@ export default function EventListIsland(props: EventListProps) {
             activityGroups={props.activityGroups}
             eventTypes={props.eventTypes}
             eventTags={props.eventTags}
+            viewMode={viewMode}
             onFiltersChange={setEventFilters}
+            onViewModeChange={setViewMode}
           />
 
           <div ref={eventsTopRef} className="collectives-list--events">
-            {loading ? (
-              <>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <EventListSkeleton key={n} />
-                ))}
-              </>
+            {loading && !keepListWhileLoading ? (
+              renderedViewMode === "cards" ? (
+                <div className="event-card-grid">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <EventListSkeleton key={n} />
+                  ))}
+                </div>
+              ) : (
+                <div className="collectives-list--legacy">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <EventListLegacySkeleton key={n} />
+                  ))}
+                </div>
+              )
             ) : (
-              <Accordion multiple activeIndex={allPanelIndices}>
+              <Accordion
+                multiple
+                activeIndex={openTabs}
+                onTabChange={(e) =>
+                  setOpenTabs(Array.isArray(e.index) ? e.index : e.index === null ? [] : [e.index])
+                }
+              >
                 {dateKeys.map((date) => (
                   <AccordionTab
                     key={date}
@@ -254,13 +339,23 @@ export default function EventListIsland(props: EventListProps) {
                       headerAction: { className: "p-accordionheader" },
                     }}
                   >
-                    {groupedEvents[date].map((eventItem) => (
-                      <EventListItem
-                        key={eventItem.id}
-                        eventItem={eventItem}
-                        eventStatusLabels={props.eventStatusLabels}
-                      />
-                    ))}
+                    {renderedViewMode === "cards" ? (
+                      <div className="event-card-grid">
+                        {groupedEvents[date].map((eventItem) => (
+                          <EventListItem key={eventItem.id} eventItem={eventItem} />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="collectives-list--legacy">
+                        {groupedEvents[date].map((eventItem) => (
+                          <EventListLegacyItem
+                            key={eventItem.id}
+                            eventItem={eventItem}
+                            eventStatusLabels={props.eventStatusLabels}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </AccordionTab>
                 ))}
               </Accordion>
@@ -276,6 +371,6 @@ export default function EventListIsland(props: EventListProps) {
           />
         </div>
       </div>
-    </>
+    </div>
   );
 }

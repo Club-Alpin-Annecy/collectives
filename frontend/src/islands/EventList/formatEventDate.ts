@@ -1,10 +1,9 @@
+import { FRENCH_SHORT_MONTHS } from "@/islands/EventList/availability";
+
 export const DATE_RANGE_SEPARATOR = " → ";
 
-const SHORT_DATE = new Intl.DateTimeFormat("fr-FR", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const FRENCH_SHORT_DAYS = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."] as const;
 
 function formatTime(date: Date): string {
   const minutes = date.getMinutes();
@@ -18,12 +17,17 @@ function isMidnight(date: Date): boolean {
 }
 
 function isSameDay(a: Date, b: Date): boolean {
-  return a.toDateString() === b.toDateString();
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 /**
  * Date label of an event card, which already sits under a day heading.
- * Single day: time only ("8h-17h"). Several days: short dates without year.
+ * Same day or shorter than 24 h: time only ("18h – 22h").
+ * Multi-day: short dates without year ("Sam. 3 → dim. 4 janv.").
  */
 export function formatEventCardDate(startIso: string, endIso: string): string {
   const start = new Date(startIso);
@@ -32,20 +36,23 @@ export function formatEventCardDate(startIso: string, endIso: string): string {
     return "";
   }
 
-  if (isSameDay(start, end)) {
-    if (isMidnight(start)) {
+  const sameDay = isSameDay(start, end);
+  if (sameDay || end.getTime() - start.getTime() < ONE_DAY_MS) {
+    if (sameDay && isMidnight(start) && start.getTime() === end.getTime()) {
       return "";
     }
     return start.getTime() === end.getTime()
       ? formatTime(start)
-      : `${formatTime(start)}-${formatTime(end)}`;
+      : `${formatTime(start)} – ${formatTime(end)}`;
   }
 
-  const startLabel = isMidnight(start)
-    ? SHORT_DATE.format(start)
-    : `${SHORT_DATE.format(start)} ${formatTime(start)}`;
-  const endLabel = isMidnight(end)
-    ? SHORT_DATE.format(end)
-    : `${SHORT_DATE.format(end)} ${formatTime(end)}`;
+  const startDay = FRENCH_SHORT_DAYS[start.getDay()];
+  const endDay = FRENCH_SHORT_DAYS[end.getDay()].toLowerCase();
+  const sameMonth =
+    start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth();
+  const startLabel = sameMonth
+    ? `${startDay} ${start.getDate()}`
+    : `${startDay} ${start.getDate()} ${FRENCH_SHORT_MONTHS[start.getMonth()]}`;
+  const endLabel = `${endDay} ${end.getDate()} ${FRENCH_SHORT_MONTHS[end.getMonth()]}`;
   return `${startLabel}${DATE_RANGE_SEPARATOR}${endLabel}`;
 }

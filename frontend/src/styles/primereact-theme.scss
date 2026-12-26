@@ -392,35 +392,8 @@ input[type="checkbox"] {
 }
 
 // ------------------------------------------------------------------------------
-// 3. Shareable Chips & Buttons
+// 3. Shareable Buttons
 // ------------------------------------------------------------------------------
-.p-chip {
-    background-color: $color-blue-bg-light;
-    color: $color-gray-dark;
-    border-radius: 100px;
-    font-family: $font-family-primary;
-    font-size: $font-size-xs;
-    height: 28px;
-    padding: 0 8px;
-    gap: 4px;
-
-    .p-chip-text {
-        margin: 0;
-        line-height: 1;
-    }
-
-    .p-chip-remove-icon {
-        margin-left: 2px;
-        color: $color-gray-medium;
-        cursor: pointer;
-        transition: color 0.15s ease;
-
-        &:hover {
-            color: $color-red-primary;
-        }
-    }
-}
-
 .p-button {
     font-family: $font-family-primary;
     font-size: $font-size-s;
