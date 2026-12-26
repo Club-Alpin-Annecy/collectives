@@ -1,5 +1,6 @@
 """Unit tests for Badge class"""
 
+import json
 from datetime import date, timedelta
 
 from collectives.models import (
@@ -10,7 +11,12 @@ from collectives.models import (
     db,
 )
 from collectives.models.activity_type import ActivityType
-from collectives.models.badge import Badge, BadgeCustomLevel, BadgeIds
+from collectives.models.badge import (
+    Badge,
+    BadgeCustomLevel,
+    BadgeIds,
+    BadgeLevelDescriptor,
+)
 from collectives.models.user import User
 from tests.fixtures.app import app
 from tests.fixtures.misc import (
@@ -283,3 +289,93 @@ def test_custom_skill(
     assert not custom_skill_with_activity_type.descriptor.is_compatible_with_activity(
         9999
     )
+
+
+def test_custom_skill_supersedes(
+    app,
+    user1: User,
+    custom_skill: BadgeCustomLevel,
+    custom_skill_with_activity_type: BadgeCustomLevel,
+    custom_skill_with_expiry: BadgeCustomLevel,
+):
+    """Test the transitive "supersedes" relation between skills"""
+    # S3 > S2 > S1
+    custom_skill_with_expiry.supersedes = [custom_skill_with_activity_type]
+    custom_skill_with_activity_type.supersedes = [custom_skill]
+    db.session.commit()
+    BadgeIds.levels.expire_all()
+
+    assert custom_skill_with_expiry.all_superseded() == {
+        custom_skill,
+        custom_skill_with_activity_type,
+    }
+    assert custom_skill.superseded_by == [custom_skill_with_activity_type]
+    assert BadgeIds.Skill.levels()[3].superseded_levels == (1, 2)
+
+    # Having a superior skill does not imply having the inferior ones
+    user1.badges.append(
+        Badge(badge_id=BadgeIds.Skill, level=custom_skill_with_expiry.level)
+    )
+    db.session.commit()
+    assert user1.matching_badges({BadgeIds.Skill}, level=3)
+    assert not user1.matching_badges({BadgeIds.Skill}, level=1)
+
+
+def test_icon_badges_hide_superseded_skills(
+    app,
+    user1: User,
+    custom_skill: BadgeCustomLevel,
+    custom_skill_with_expiry: BadgeCustomLevel,
+):
+    """Registration icons hide skills superseded by another displayed skill"""
+    alpinisme = ActivityType.query.filter_by(name="Alpinisme").first()
+    user1.badges.append(Badge(badge_id=BadgeIds.Skill, level=custom_skill.level))
+    user1.badges.append(
+        Badge(badge_id=BadgeIds.Skill, level=custom_skill_with_expiry.level)
+    )
+    db.session.commit()
+
+    def icon_levels():
+        return {
+            badge.level
+            for badge in user1.get_icon_competency_badges([alpinisme], show_all=True)
+        }
+
+    assert icon_levels() == {1, 3}
+
+    # S3 > S1: S1 is hidden
+    custom_skill_with_expiry.supersedes = [custom_skill]
+    db.session.commit()
+    BadgeIds.levels.expire_all()
+    assert BadgeIds.Skill.level(3).superseded_levels == (1,)
+    assert icon_levels() == {3}
+
+    # Still listed on the profile
+    assert len(user1.get_competency_badges()) == 2
+
+
+def test_skill_may_supersede():
+    """A skill may not supersede a skill of another activity"""
+    assert BadgeCustomLevel.may_supersede(None, None)
+    assert BadgeCustomLevel.may_supersede(1, None)
+    assert BadgeCustomLevel.may_supersede(None, 1)
+    assert BadgeCustomLevel.may_supersede(1, 1)
+    assert not BadgeCustomLevel.may_supersede(1, 2)
+
+
+def test_level_tag():
+    """The short tag is shown only when the level name does not contain it"""
+    level = BadgeLevelDescriptor("Niveau 🟢", "🟢")
+    assert level.tag() is None
+    assert level.tagged_name() == "Niveau 🟢"
+
+    level = BadgeLevelDescriptor("Découverte", "🟢")
+    assert level.tag() == "🟢"
+    assert level.tagged_name() == "🟢 Découverte"
+
+
+def test_js_levels_tagged_name(app, custom_skill):
+    """Badge level lists get the tagged name of each level"""
+    levels = json.loads(BadgeIds.js_levels(badge_ids=[BadgeIds.Skill]))
+    level = levels[str(BadgeIds.Skill.value)]["null"][str(custom_skill.level)]
+    assert level["tagged_name"] == f"{custom_skill.abbrev} {custom_skill.name}"

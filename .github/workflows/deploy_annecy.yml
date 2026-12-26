@@ -1,0 +1,85 @@
+# Deploys a published release on the Club Alpin Annecy instance.
+#
+# The job waits for a reviewer of the "production-annecy" environment to approve
+# it. The SSH key can only run collectives-deploy with a tag (forced command on
+# the server), see deployment/github-actions/README.md.
+#
+# Redeploy or roll back: "Run workflow" and choose the tag in "Use workflow from".
+
+name: Déploiement Annecy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-production-annecy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Déployer ${{ github.ref_name }} sur collectives.cafannecy.fr
+    if: >-
+      github.repository == 'Club-Alpin-Annecy/collectives'
+      && github.ref_type == 'tag'
+      && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production-annecy
+      url: https://collectives.cafannecy.fr/
+    env:
+      TAG: ${{ github.ref_name }}
+      DEPLOY_HOST: collectives.cafannecy.fr
+      DEPLOY_PORT: "2222"
+      DEPLOY_USER: github-deploy
+    steps:
+      - name: Vérifier le tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::« $TAG » n'est pas un tag de release vX.Y."
+            exit 1
+          fi
+
+      - name: Préparer la clé SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [[ -z "$SSH_KEY" || -z "$KNOWN_HOSTS" ]]; then
+            echo "::error::DEPLOY_SSH_KEY ou DEPLOY_KNOWN_HOSTS manquant dans l'environnement production-annecy."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Déployer
+        run: |
+          set -o pipefail
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$TAG" 2>&1 | tee deploy.log
+          grep -q '^OK : ' deploy.log
+
+      - name: Vérifier le site
+        run: |
+          code=$(curl -s -L -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 5 --retry-all-errors "https://$DEPLOY_HOST/")
+          echo "HTTP $code"
+          [[ "$code" == 200 ]]
+
+      - name: Résumé
+        if: always()
+        run: |
+          {
+            echo "### Déploiement de $TAG"
+            echo '```'
+            cat deploy.log 2>/dev/null || echo "(pas de sortie)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f ~/.ssh/deploy_key

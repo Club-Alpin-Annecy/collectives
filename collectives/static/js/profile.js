@@ -88,6 +88,8 @@ window.onload = function () {
             initialSort: [{ column: "start", dir: "desc" }],
         })
     );
+    bindScrollToTopOnPageChange(eventstable, eventstable.element);
+    bindScrollToTopOnPageChange(pasteventstable, pasteventstable.element);
 
     if (is_user_profile) {
         eventstable.addFilter("registration.status", "in", [EnumRegistrationStatusKeys["Active"], EnumRegistrationStatusKeys["PaymentPending"], EnumRegistrationStatusKeys["Waiting"]]);
@@ -122,11 +124,9 @@ function titleFormatter(cell, formatterParams, onRendered) {
 function typesFormatter(cell, formatterParams, onRendered) {
 
     function formatFunc(activity) {
-        if (activity['kind'] == 'Service') {
-            return `<img src="/static/caf/icon/benevolat.svg" width="30px" title="${activity['name']}"/>`;
-        } else {
-            return `<img src="/static/caf/icon/${activity['short']}.svg" width="30px" title="${activity['name']}"/>`;
-        }
+        // Event types have no 'icon' field: their icon is named after their short name
+        const icon = activity['icon'] || activity['short'];
+        return `<img src="/static/caf/icon/${icon}.svg" width="30px" title="${activity['name']}" alt="${activity['name']}"/>`;
     }
 
     var val = cell.getValue()
@@ -136,7 +136,7 @@ function typesFormatter(cell, formatterParams, onRendered) {
 }
 
 function tagsFormatter(cell, formatterParams, onRendered) {
-    var names = cell.getValue().map((tag) => `<img src="/static/caf/icon/${tag['short']}.svg" width="30px"/>`);
+    var names = cell.getValue().map((tag) => `<img src="/static/caf/icon/${tag['short']}.svg" width="30px" alt="${tag['name']}"/>`);
     return names.join(' ');
 }
 function enumFormatter(cell, formatterParams, onRendered) {

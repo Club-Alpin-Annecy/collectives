@@ -17,7 +17,29 @@ from collectives.api.schemas import (
 )
 from collectives.models import ActivityType, Badge, Role, RoleIds, User, db
 from collectives.models.badge import BadgeCustomLevel, BadgeIds
+from collectives.utils import loxya
 from collectives.utils.access import confidentiality_agreement, user_is, valid_user
+from collectives.utils.badges import managed_badges_filter
+
+FILTERABLE_USER_COLUMNS = ("mail", "first_name", "last_name", "license", "phone")
+"""User columns on which the administration table may filter with a text pattern.
+
+:type: tuple(string)
+"""
+
+SORTABLE_USER_COLUMNS = (
+    "id",
+    "mail",
+    "first_name",
+    "last_name",
+    "license",
+    "enabled",
+    "license_expiry_date",
+)
+"""User columns on which the administration table may sort.
+
+:type: tuple(string)
+"""
 
 
 def apply_user_filters(query, request_args):
@@ -34,7 +56,8 @@ def apply_user_filters(query, request_args):
         value = request_args.get(f"filters[{i}][value]")
         field = request_args.get(f"filters[{i}][field]")
 
-        if value is None:
+        # A cleared header filter is sent with an empty value: ignore it
+        if not value:
             i += 1
             continue
 
@@ -62,8 +85,11 @@ def apply_user_filters(query, request_args):
             filters = list(filters.values())
             query_filter = User.badges.any(and_(*filters))
 
-        else:
+        elif field in FILTERABLE_USER_COLUMNS:
             query_filter = getattr(User, field).ilike(f"%{value}%")
+        else:
+            i += 1
+            continue
 
         query = query.filter(query_filter)
         i += 1
@@ -95,6 +121,13 @@ class AdminUserSchema(UserSchema):
 
     :type: string
     """
+    loxya_sync_uri = fields.Function(
+        lambda user: url_for("administration.sync_user_with_loxya", user_id=user.id)
+    )
+    """ URI to synchronize this user with Loxya
+
+    :type: string
+    """
     manage_uri = fields.Function(
         lambda user: url_for("administration.manage_user", user_id=user.id)
     )
@@ -111,9 +144,11 @@ class AdminUserSchema(UserSchema):
             "mail",
             "is_active",
             "enabled",
+            "loxya_active",
+            "loxya_synced_at",
+            "loxya_sync_uri",
             "roles_uri",
             "badges_uri",
-            "avatar_uri",
             "manage_uri",
             "profile_uri",
             "delete_uri",
@@ -124,6 +159,10 @@ class AdminUserSchema(UserSchema):
             "leader_profile_uri",
             "full_name",
         )
+
+
+LOXYA_FIELDS = ("loxya_active", "loxya_synced_at", "loxya_sync_uri")
+""" Fields of :py:class:`AdminUserSchema` only exposed when Loxya is enabled. """
 
 
 @blueprint.route("/users/")
@@ -150,17 +189,20 @@ def users():
     query = apply_user_filters(query, request.args)
 
     # Process first sorter only
-    if "sorters[0][field]" in request.args:
-        sort_field = request.args.get("sorters[0][field]")
+    sort_field = request.args.get("sorters[0][field]")
+    if sort_field in SORTABLE_USER_COLUMNS:
+        sort_column = getattr(User, sort_field)
         sort_dir = request.args.get("sorters[0][dir]")
-        order = desc(sort_field) if sort_dir == "desc" else sort_field
+        order = desc(sort_column) if sort_dir == "desc" else sort_column
         query = query.order_by(order)
 
     # Pagination block
     page = int(request.args.get("page"))
     size = int(request.args.get("size"))
     paginated_users = query.paginate(page=page, per_page=size, error_out=False)
-    data = AdminUserSchema(many=True).dump(paginated_users.items)
+    # Deployments that do not enable Loxya get no trace of it, JSON included.
+    exclude = () if loxya.feature_enabled() else LOXYA_FIELDS
+    data = AdminUserSchema(many=True, exclude=exclude).dump(paginated_users.items)
     response = {"data": data, "last_page": paginated_users.pages}
 
     return response, 200, {"content-type": "application/json"}
@@ -336,19 +378,13 @@ def badges():
         - additional header (content as JSON)
     :rtype: (string, int, dict)
     """
-    if current_user.is_hotline():
-        supervised_activities = None
-    else:
-        supervised_activities = current_user.get_supervised_activities()
-
     badge_ids = request.args.getlist("badge_ids", type=int)
     badge_ids = [BadgeIds(badge_id) for badge_id in badge_ids]
 
     query = db.session.query(Badge)
     if badge_ids:
         query = query.filter(Badge.badge_id.in_(badge_ids))
-    if supervised_activities:
-        query = query.filter(Badge.activity_id.in_(a.id for a in supervised_activities))
+    query = query.filter(managed_badges_filter(current_user))
 
     Recipient = aliased(User)
     query = query.join(Recipient, Badge.user)

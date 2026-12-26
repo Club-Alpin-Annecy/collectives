@@ -1,36 +1,71 @@
 
-function actionFormatter(cell, formatterParams, onRendered){
-  return '<form style="display:inline; padding:0" action="'+ cell.getValue() +'" method="'+formatterParams['method']+'" ></form><input type="image" src="/static/img/icon/ionicon/md-'+formatterParams['icon']+'.svg" style="margin: 0;height: 1.2em; width: 1.2em"  alt="'+formatterParams['alt']+'" title="'+formatterParams['alt']+'"/>';
+// Actions offered on each user, in display order. An action whose URI the API
+// does not send (Loxya on deployments that disable it) is not shown.
+const USER_ACTIONS = [
+    {field: 'roles_uri', icon: 'md-ribbon', label: 'Rôles'},
+    {field: 'badges_uri', icon: 'md-pricetags-outline', label: 'Badges'},
+    {field: 'loxya_sync_uri', icon: 'refresh', label: 'Synchroniser avec Loxya', method: 'POST'},
+    {field: 'manage_uri', icon: 'md-create', label: 'Modifier'},
+    {field: 'delete_uri', icon: 'md-trash', label: 'Supprimer'},
+];
+
+function actionsFormatter(cell){
+    const data = cell.getRow().getData();
+    return '<div class="user-actions">' + USER_ACTIONS
+        .filter(action => data[action.field])
+        .map(action => displayAction(action, data[action.field]))
+        .join('') + '</div>';
 }
 
-function onclickTriggerInsideForm(e, cell){
-  cell._cell.element.querySelector('form').submit();
+function displayAction(action, uri){
+    const icon = `<img src="/static/img/icon/ionicon/${action.icon}.svg" alt="${escapeValue(action.label)}">`;
+    if(action.method !== 'POST')
+        return `<a href="${escapeValue(uri)}" title="${escapeValue(action.label)}">${icon}</a>`;
+    return `<form action="${escapeValue(uri)}" method="POST">`
+        + `<input type="hidden" name="csrf_token" value="${escapeValue(window.csrfToken)}">`
+        + `<button type="submit" title="${escapeValue(action.label)}">${icon}</button></form>`;
 }
 
-function roleFormatter(cell, formatterParams, onRendered){
-    cell.getElement().style.width="100px";
-    cell.getElement().style.height="auto";
-    cell.getElement().style['white-space']="normal";
-    cell.getElement().style.height="auto";
-
-    return '<ul>' + cell.getValue().map(displayRole).join(' ') + '</ul>';
+function tagsFormatter(cell){
+    if(!cell.getValue().length)
+        return '';
+    return `<ul class="user-tags">${cell.getValue().map(displayTag).join('')}</ul>`;
 }
 
-function badgeFormatter(cell, formatterParams, onRendered){
-    cell.getElement().style.width="100px";
-    cell.getElement().style.height="auto";
-    cell.getElement().style['white-space']="normal";
-    cell.getElement().style.height="auto";
-
-    return `<ul> ${cell.getValue().map(displayBadge).join(' ')} </ul>`;
+// Lists the collapsed columns under each row, leaving out those without value
+// (no badge, no Loxya status): with none left, Tabulator hides the whole block.
+// Called by Tabulator with its responsive layout module as `this`.
+function collapsedColumnsFormatter(data){
+    return this.formatCollapsedData(data.filter(item => item.value !== ''));
 }
 
-function displayRole(role){
-    return `<li>${role['name']} ${role.activity_type?.name || ''}</li>`
+// Tabulator inserts formatter output and select labels as HTML: activity names
+// are editable by supervisors, so every value must be escaped.
+function escapeValue(value){
+    return escapeHTML(String(value ?? ''));
 }
 
-function displayBadge(badge){
-    return `<li>${badge['name']} ${badge.activity_type?.name || ''}</li>`
+// Tabulator also copies the returned label into the filter input once chosen:
+// escaping "<" alone prevents any tag while keeping "&" or "'" readable there.
+function escapeListItem(value, label){
+    return String(label ?? '').replace(/</g, '&lt;');
+}
+
+// Displays a role or a badge: its name, then its activity if any.
+function displayTag(tag){
+    const activity = tag.activity_type ? ` <span class="user-tag-activity">${escapeValue(tag.activity_type.name)}</span>` : '';
+    return `<li><span class="user-tag-name">${escapeValue(tag.name)}</span>${activity}</li>`;
+}
+
+// Tabulator keeps row heights when a resize collapses or expands columns (e.g.
+// when a phone is rotated), which cuts multi-line cells: re-render the rows
+// once the resize is over.
+function redrawRowsOnResize(table){
+    let timer;
+    window.addEventListener('resize', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => table.redraw(true), 200);
+    });
 }
 
 var table;
@@ -46,18 +81,26 @@ window.onload = function(){
           paginationSize : 50,
           paginationSizeSelector:[50, 100, 200],
 
+          headerFilterPlaceholder: "Filtrer…",
+          // On narrow screens, the columns that do not fit are listed under each row.
+          responsiveLayout: "collapse",
+          responsiveLayoutCollapseFormatter: collapsedColumnsFormatter,
+
           columns:[
-            {field:"avatar_uri", formatter: 'image', formatterParams:{height: '1em'}},
-            {title:"Actif", field:"enabled",  formatter:"tickCross", widthGrow:1},
-            {title:"Email", field:"mail", headerFilter:"input", widthGrow:3, formatter:"link", formatterParams:{urlField:"profile_uri"}},
-            {title:"Prénom", field:"first_name", headerFilter:"input", widthGrow:3, formatter:"link", formatterParams:{urlField:"profile_uri"}},
-            {title:"Nom", field:"last_name", headerFilter:"input", widthGrow:3, formatter:"link", formatterParams:{urlField:"profile_uri"}},
-            {title:"Roles", field:"roles", headerFilter: "select", headerFilterParams: filters, formatter:roleFormatter, headerSort:false,  widthGrow:2},
-            {title:"Badges", field:"badges", headerFilter: "select", headerFilterParams: filters_badge, formatter:badgeFormatter, headerSort:false,  widthGrow:4},
-            {field:"roles_uri",   formatter:actionFormatter, formatterParams:{'icon': 'ribbon', 'method': 'GET', 'alt': 'Roles'},   cellClick: onclickTriggerInsideForm, headerSort:false},
-            {field:"badges_uri",   formatter:actionFormatter, formatterParams:{'icon': 'pricetags-outline', 'method': 'GET', 'alt': 'Badges'},   cellClick: onclickTriggerInsideForm, headerSort:false},
-            {field:"manage_uri",  formatter:actionFormatter, formatterParams:{'icon': 'create', 'method': 'GET', 'alt': 'Edition'}, cellClick: onclickTriggerInsideForm, headerSort:false},
-            {field:"delete_uri",  formatter:actionFormatter, formatterParams:{'icon': 'trash', 'method': 'GET', 'alt': 'Delete'},  cellClick: onclickTriggerInsideForm, headerSort:false},
+            {title:"Nom", field:"last_name", headerFilter:"input", minWidth: 100, responsive: 0, widthGrow:2, formatter:"link", formatterParams:{urlField:"profile_uri"}},
+            {title:"Prénom", field:"first_name", headerFilter:"input", minWidth: 100, widthGrow:2, formatter:"link", formatterParams:{urlField:"profile_uri"}},
+            {title:"Email", field:"mail", headerFilter:"input", minWidth: 150, widthGrow:3, formatter:"link", formatterParams:{urlField:"profile_uri"}, tooltip: true, responsive: 2},
+            {title:"Actif", field:"enabled", formatter:"tickCross", width: 80, hozAlign: "center", responsive: 3},
+            {title:"Rôles", field:"roles", headerFilter: "select", headerFilterParams: {values: filters, listItemFormatter: escapeListItem}, formatter: tagsFormatter, variableHeight: true, headerSort:false, minWidth: 150, widthGrow:3, responsive: 1},
+            {title:"Badges", field:"badges", headerFilter: "select", headerFilterParams: {values: filters_badge, listItemFormatter: escapeListItem}, formatter: tagsFormatter, variableHeight: true, headerSort:false, minWidth: 150, widthGrow:3, responsive: 2},
+            // Only on deployments that enable the Loxya integration.
+            ...(window.loxyaEnabled ? [
+              {title:"Loxya", field:"loxya_active", formatter:"tickCross", formatterParams:{allowEmpty:true}, width: 90, hozAlign: "center", responsive: 3, tooltip:function(cell){ const d = cell.getRow().getData().loxya_synced_at; return d ? "Synchronisé le " + d : "Jamais synchronisé"; }},
+            ] : []),
+            // About 29 px per action (icon and padding), 30 px of cell padding and
+            // 15 px that Tabulator may take back (widthShrink): its "fitColumns"
+            // layout overflows by a few pixels when a column reaches its minWidth.
+            {title:"Actions", formatter: actionsFormatter, cssClass: "user-actions-cell", width: window.loxyaEnabled ? 190 : 160, widthShrink: 1, headerSort:false, resizable: false, responsive: 0},
             ],
 
             locale:true,
@@ -81,6 +124,8 @@ window.onload = function(){
                 }
             },
 });
+    bindScrollToTopOnPageChange(table);
+    redrawRowsOnResize(table);
     console.log("Fin du chargement du tableau");
 }
 

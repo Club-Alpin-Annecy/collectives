@@ -156,6 +156,23 @@ def test_export_search_results_with_role_filter(
     load_export_and_check(response, expected_count)
 
 
+@pytest.mark.parametrize("filter_field", ["roles", "badges"])
+def test_export_search_results_with_empty_filter(
+    admin_client, user1, user2, filter_field
+):
+    """Test that an empty role or badge filter is ignored by the export.
+
+    A cleared header filter is still sent, with an empty value.
+    """
+    expected_count = User.query.count()
+    response = admin_client.post(
+        "/administration/users/export",
+        data={"filters[0][field]": filter_field, "filters[0][value]": ""},
+    )
+    assert response.status_code == 200
+    load_export_and_check(response, expected_count)
+
+
 def test_admin_create_valideuser(admin_client):
     """Test  creation a new user."""
     response = admin_client.post(
@@ -184,4 +201,31 @@ def test_create_token(admin_client, extranet_monkeypatch):
     data = {"license": "740020780001", "confirm": "y"}
 
     response = admin_client.post("/administration/generate_token", data=data)
+    assert response.status_code == 200
+
+
+# pylint: disable=unused-argument
+def test_hotline_cannot_create_token_for_privileged_user(
+    hotline_client, president_user, extranet_monkeypatch
+):
+    """Hotline cannot reset the account of a user with a privileged role."""
+    president_user.license = "740020780001"
+    db.session.commit()
+
+    data = {"license": "740020780001", "confirm": "y"}
+    response = hotline_client.post("/administration/generate_token", data=data)
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/administration/")
+
+
+# pylint: disable=unused-argument
+def test_hotline_can_create_token_for_regular_user(
+    hotline_client, user1, extranet_monkeypatch
+):
+    """Hotline can still reset the account of a regular user."""
+    user1.license = "740020780001"
+    db.session.commit()
+
+    data = {"license": "740020780001", "confirm": "y"}
+    response = hotline_client.post("/administration/generate_token", data=data)
     assert response.status_code == 200

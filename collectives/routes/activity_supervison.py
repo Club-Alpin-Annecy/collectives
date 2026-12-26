@@ -34,7 +34,6 @@ from collectives.forms.export import DatabaseExportForm
 from collectives.forms.upload import AddActivityDocumentForm
 from collectives.forms.user import AddLeaderForm
 from collectives.models import (
-    ActivityKind,
     ActivityType,
     BadgeCustomLevel,
     BadgeIds,
@@ -46,7 +45,7 @@ from collectives.models import (
     db,
 )
 from collectives.models.badge import BadgeIds
-from collectives.utils import badges, export
+from collectives.utils import badge_import, badges, export
 from collectives.utils.access import confidentiality_agreement, user_is, valid_user
 from collectives.utils.csv import process_stream
 from collectives.utils.time import current_time
@@ -157,7 +156,9 @@ def export_role():
 
     :return: The Excel file with the roles.
     """
-    form = ActivityTypeSelectionForm()
+    form = ActivityTypeSelectionForm(
+        activity_list=current_user.get_supervised_activities()
+    )
     if not form.validate_on_submit():
         abort(400)
 
@@ -212,9 +213,11 @@ def volunteers_list():
 def add_volunteer():
     """Route for an activity supervisor to add or renew a Badge to a user" """
 
-    badges.add_badge(badge_types=[BadgeIds.Benevole])
-
-    return redirect(url_for(".volunteers_list"))
+    response = badges.add_badge(
+        badge_types=[BadgeIds.Benevole],
+        back_endpoint="activity_supervision.volunteers_list",
+    )
+    return response or redirect(url_for(".volunteers_list"))
 
 
 @blueprint.route("/volunteers/delete/<badge_id>", methods=["POST"])
@@ -374,7 +377,7 @@ def configuration():
     return render_template(
         "activity_supervision/configuration.html",
         activities=activities,
-        title="Configuration des activités et services",
+        title="Configuration des activités, initiatives et services",
     )
 
 
@@ -403,11 +406,9 @@ def configuration_form(activity_type_id: int = None):
 
     if form.validate_on_submit():
         if activity is None:
-            # May only create services, not regular activities
-            # Generate short name from full name
-            activity = ActivityType(
-                kind=ActivityKind.Service, short=slugify(form.name.data)
-            )
+            # May only create services and initiatives, not regular activities
+            # (the kind is set by the form). Generate short name from full name
+            activity = ActivityType(short=slugify(form.name.data))
 
         form.populate_obj(activity)
         db.session.add(activity)
@@ -424,7 +425,11 @@ def configuration_form(activity_type_id: int = None):
 
     return render_template(
         "basicform.html",
-        title=f"Configuration {activity.name}" if activity else "Nouveau service",
+        title=(
+            f"Configuration {activity.name}"
+            if activity
+            else "Nouveau service ou initiative"
+        ),
         form=form,
         extends="activity_supervision/activity_supervision.html",
     )
@@ -464,6 +469,7 @@ def manage_custom_skills(custom_level_id: int | None = None):
                 or 0
             ) + 1
         custom_level_form.populate_obj(custom_level)
+        custom_level.supersedes = custom_level_form.selected_supersedes()
         db.session.add(custom_level)
         db.session.commit()
         BadgeIds.levels.expire_all()
@@ -544,11 +550,13 @@ def set_custom_practitioner_levels():
 def add_competency_badge():
     """Route for an activity supervisor to add or renew a Badge to a user" """
 
-    badges.add_badge(
-        badge_types=(BadgeIds.Practitioner, BadgeIds.Skill), level=True, auto_date=True
+    response = badges.add_badge(
+        badge_types=(BadgeIds.Practitioner, BadgeIds.Skill),
+        level=True,
+        auto_date=True,
+        back_endpoint="activity_supervision.competency_badge_holders",
     )
-
-    return redirect(url_for(".competency_badge_holders"))
+    return response or redirect(url_for(".competency_badge_holders"))
 
 
 @blueprint.route("/competency_badge_holders/", methods=["GET"])
@@ -559,6 +567,7 @@ def competency_badge_holders():
         "delete": "activity_supervision.delete_competency_badge",
         "renew": "activity_supervision.renew_competency_badge",
         "add": "activity_supervision.add_competency_badge",
+        "bulk_delete": "activity_supervision.bulk_delete_competency_badges",
     }
 
     return badges.list_page(
@@ -570,6 +579,13 @@ def competency_badge_holders():
         show_grantor=True,
         title="Pratiquants validés",
     )
+
+
+@blueprint.route("/badges/import", methods=["POST"])
+def confirm_badge_import():
+    """Route to import the badges of a file, once the badge of each group of
+    lines is chosen (see :py:mod:`collectives.utils.badge_import`)."""
+    return badge_import.confirm_import()
 
 
 @blueprint.route("/competency_badge_holders/export", methods=["POST"])
@@ -594,6 +610,17 @@ def delete_competency_badge(badge_id: int):
 
     badges.delete_badge(badge_id)
     return redirect(url_for(".competency_badge_holders"))
+
+
+@blueprint.route("/competency_badge_holders/bulk_delete", methods=["POST"])
+def bulk_delete_competency_badges():
+    """Route for an activity supervisor to delete all the competency badges of
+    a given type, level and activity, once confirmed (see
+    :py:func:`collectives.utils.badges.bulk_delete_badges`)."""
+    return badges.bulk_delete_badges(
+        badge_types=[BadgeIds.Practitioner, BadgeIds.Skill],
+        back_endpoint="activity_supervision.competency_badge_holders",
+    )
 
 
 @blueprint.route("/competency_badge_holders/renew/<int:badge_id>", methods=["POST"])
