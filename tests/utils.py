@@ -1,6 +1,18 @@
 """Module with various useful functions for tests."""
 
+import json
+
 from bs4 import BeautifulSoup
+
+
+def load_island_props(text: str, island_name: str) -> dict:
+    """Parse and return the embedded JSON props of a React island."""
+    soup = BeautifulSoup(text, features="html.parser")
+    island = soup.find(attrs={"data-react-island": island_name})
+    assert island is not None, f"React island {island_name!r} not found"
+    props_script = island.find("script", attrs={"data-island-props": True})
+    assert props_script is not None, f"Props script missing for {island_name!r}"
+    return json.loads(props_script.string or props_script.text)
 
 
 def load_data_from_form(text: str, form_id: str) -> dict:

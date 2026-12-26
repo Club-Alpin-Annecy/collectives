@@ -2,6 +2,8 @@
 
 import re
 
+from tests import utils
+
 # pylint: disable=unused-argument
 
 
@@ -15,10 +17,11 @@ def test_login_page_structure(client):
     assert 'href="#main-content" class="skip-link"' in page
     assert '<main class="page" id="main-content"' in page
     assert '<footer class="main-footer">' in page
-    assert 'autocomplete="current-password"' in page
-    # The password can be shown with a real button
-    assert '<button type="button" class="password-reveal"' in page
-    assert 'aria-controls="password"' in page
+
+    props = utils.load_island_props(page, "AuthLogin")
+    password_field = next(f for f in props["form"]["fields"] if f["name"] == "password")
+    assert password_field["autocomplete"] == "current-password"
+    assert password_field["passwordReveal"] is True
 
 
 def test_images_have_alt(user1_client, event):
@@ -58,10 +61,7 @@ def test_registration_dialogs(user1_client, event):
 
 
 def test_form_help_is_linked_to_field(client):
-    """Help texts of generated forms are announced with their field."""
+    """Help texts of generated forms are exposed in signup island props."""
     page = client.get("/auth/signup").text
-
-    described = re.findall(r'aria-describedby="([^"]+)"', page)
-    assert described
-    for help_id in described:
-        assert f'id="{help_id}"' in page
+    props = utils.load_island_props(page, "AuthSignup")
+    assert any(field.get("description") for field in props["form"]["fields"])

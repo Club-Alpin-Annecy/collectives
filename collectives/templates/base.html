@@ -62,10 +62,12 @@
     </head>
     <body>
         <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+        {% set header_action %}{% block header_action %}{% endblock %}{% endset %}
         {%include 'partials/main-navigation.html' %}
         <main class="page" id="main-content" tabindex="-1">
             {% block content %}{% endblock %}
         </main>
+        {% block flash_messages %}
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             <div class="messages" role="alertdialog" aria-modal="true" aria-labelledby="flash-messages-title">
@@ -82,6 +84,7 @@
             </div>
         {% endif %}
         {% endwith %}
+        {% endblock %}
 
         {%include 'partials/main-footer.html' %}
 

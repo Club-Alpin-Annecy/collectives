@@ -11,6 +11,10 @@ export type IslandLoader = () => Promise<{ default: IslandComponent }>;
  */
 export const islandRegistry: Record<string, IslandLoader> = {
   EventList: () => import("@/islands/EventList/EventListIsland"),
+  AuthLogin: () => import("@/islands/Auth/LoginIsland"),
+  AuthSignup: () => import("@/islands/Auth/SignupIsland"),
+  AuthCheckToken: () => import("@/islands/Auth/CheckTokenIsland"),
+  AuthProcessConfirmation: () => import("@/islands/Auth/ProcessConfirmationIsland"),
 };
 
 export function registerIsland(name: string, loader: IslandLoader): void {

@@ -1,38 +1,13 @@
-
 {% extends 'base.html' %}
 
-{% import 'partials/form-fields.html' as generator  %}
+{% block title %}– Se connecter{% endblock %}
 
-{% block additionalhead %}   
-    <script src="{{ url_for('static', filename='js/auth/auth.js') }}"></script>
+{% block header_action %}
+    <a href="{{ url_for('auth.signup') }}" class="button button-secondary">S'inscrire</a>
 {% endblock %}
 
+{% block flash_messages %}{% endblock %}
+
 {% block content %}
-<!-- Logging Windows -->
-<div id="cover"></div>
-<div class="login-form">
-    <div class="box">
-        <h1 class="heading-1 padding-default">Connexion</h1>
-
-        {{ generator.form_generator(form) }}
-
-        <div class="padding-default">
-            <p class="contact-link">
-                <a href="{{url_for('auth.recover')}}">Mot de passe oublié ?</a>
-            </p>
-
-            <hr class="separator">
-
-            <div>
-                <h5>Pas encore de compte Collectives ?</h5>
-                <a href="{{url_for('auth.signup')}}" class="button button-secondary input-100">Créer mon compte</a>
-            </div>
-
-            <hr class="separator">
-
-            {% include 'partials/contact_link.html' %}
-
-        </div>
-    </div>
-</div>
+{{ react_island("AuthLogin", props=login_props) }}
 {% endblock %}

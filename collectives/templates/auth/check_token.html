@@ -1,19 +1,17 @@
 {% extends 'base.html' %}
 
+{% block title %}– Vérification d'email{% endblock %}
+
 {% block additionalhead %}
     <meta http-equiv="refresh" content="2">
-
 {% endblock %}
 
+{% block header_action %}
+    <a href="{{ url_for('auth.login') }}" class="button button-secondary">Se connecter</a>
+{% endblock %}
+
+{% block flash_messages %}{% endblock %}
+
 {% block content %}
-<div class="page-content" id="">
-  <!-- Logging Windows -->
-  <h1 class="heading-1">Vérification d'email</h1>
-  <p>Un e-mail de confirmation est en train de vous être envoyé. Merci de patienter.</p>
-  <p>Cela peut prendre jusqu'à 30 secondes.</p>
-  <p><a href="#">Cliquez ici si la page ne se recharge pas régulièrement.</a></p>
-
-  {% include 'partials/contact_link.html' %}
-
-</div>
+{{ react_island("AuthCheckToken", props=check_token_props) }}
 {% endblock %}
