@@ -15,6 +15,7 @@ export const islandRegistry: Record<string, IslandLoader> = {
   AuthSignup: () => import("@/islands/Auth/SignupIsland"),
   AuthCheckToken: () => import("@/islands/Auth/CheckTokenIsland"),
   AuthProcessConfirmation: () => import("@/islands/Auth/ProcessConfirmationIsland"),
+  EventPage: () => import("@/islands/EventPage/EventPageIsland"),
 };
 
 export function registerIsland(name: string, loader: IslandLoader): void {

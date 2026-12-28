@@ -1,9 +1,6 @@
-
 {% extends 'base.html' %}
 
 {% import 'macros.html' as macros with context %}
-{% import 'partials/event/self_register.html' as self_register with context %}
-{% import 'partials/event/self_unregister.html' as self_unregister with context %}
 {% import 'partials/event/pending_payment.html' as pending_payment with context %}
 
 
@@ -12,8 +9,6 @@
 
   <script src="https://unpkg.com/js-autocomplete@1.0.4/auto-complete.min.js"></script>
   <link href="https://unpkg.com/js-autocomplete@1.0.4/auto-complete.css" rel="stylesheet">
-
-  <script src="https://cdn.jsdelivr.net/npm/add-to-calendar-button@2" async defer></script>
 
   <script src="{{ url_for('static', filename='js/event/event.js') }}"></script>
   <script src="{{ url_for('static', filename='js/tools.js') }}"></script>
@@ -34,7 +29,7 @@
           function(id, val) { return onSelectAutocomplete(id, val);}
           )
 
-        {% if question_form.question_fields %} 
+        {% if question_form.question_fields %}
         const choices = new Choices('.choices', {
             removeItemButton:true,
             noChoicesText:"Pas d'autres choix disponibles",
@@ -50,380 +45,66 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-content" id="eventdetail">
-  <div class="collective-display">
-      {# Title / Photo / tags #}
+{{ react_island("EventPage", props=event_page_props) }}
 
-    <div class="collective-display--header">
-      <div>
-        <h1 class="heading-2">
-          {{event.title}}
-          {% if event.visibility == models.EventVisibility.Activity %}
-            <span class="event-status-badge event-status-private">Interne</span>&nbsp;
-          {% elif event.visibility == models.EventVisibility.External %}
-            <span class="event-status-badge event-status-external">Grand public</span>&nbsp;
-          {% endif %}
-          {% if not event.is_confirmed() %}
-            <span class="event-status-badge event-status-{{event.status.value}}">{{event.status_string()}}</span>&nbsp;
-          {% endif %}
-        </h1>
-        {% if event.tags %}
-        <h2 class="heading-3">
-            {% for tag in event.tags %}
-                <span class="aligned-flex">
-                  <img src="/static/caf/icon/{{tag.short}}.svg" width="30px"  title="{{tag.name}}" alt="{{tag.name}}"/>
-                  {{tag.name}}
-                </span>
-            {% endfor %}
-            <br/><br/>
-        </h2>
-        {% endif %}
+<div class="collective-extras">
+  {# Questionnaire (kept server-rendered for Choices.js) #}
+  {% if event.is_registered(current_user) and not event.is_rejected(current_user) and not event.is_unregistered(current_user) %}
+    {% include 'partials/event/questionnaire.html' %}
+  {% endif %}
 
-        <span class="collective-display--date">
-          <add-to-calendar-button 
-            name="{{event.title}}"
-            description="{{event.description}}"
-            startDate="{{event.start.strftime('%Y-%m-%d')}}"
-            endDate="{{event.end.strftime('%Y-%m-%d')}}"
-            startTime="{{event.start.strftime('%H:%M')}}"
-            endTime="{{event.end.strftime('%H:%M')}}"
-            timeZone="Europe/Paris"
-            options="'Google','Apple','iCal'"
-            listStyle="dropdown-static"
-            hideTextLabelButton
-            hideCheckmark
-            language="fr"
-            inline
-            pastDateHandling="hide"
-          ></add-to-calendar-button>
-          {{ format_datetime_range(event.start, event.end) | capitalize}}
-        </span>
-      </div>
-      <div class="collective-display--activity-type">
-        <img src="/static/caf/icon/{{event.event_type.short}}.svg" width="90px" alt="{{event.event_type.name}}" title="{{event.event_type.name}}"/>
+  {% include 'event/partials/whatsapp.html' %}
 
-        {% for atype in event.activity_types %}
-          <img src="/static/caf/icon/{{atype.icon}}.svg" alt="{{atype.name}}" title="{{atype.name}}"/>
-        {% endfor %}
-      </div>
-    </div>
-
-
-
-    {% if event.photo %}
-    <img class="photo collective-display--photo" src="{{ url_for('images.fit', filename=event.photo, width=1100 ) }}" alt="Photo de l'événement"/>
-    {% endif %}
-
-
-    {# Leaders #}
-
-    <div id="encadrement">
-      <h3 class="heading-3">Encadrement</h3>
+  {# Leader-only notices below the member view #}
+  {% if event.has_edit_rights(current_user) and event.pending_for_renewal_registrations() %}
+    <div class="flash-warning flash margin-top-m">
+      <div class="heading-4">Attention : Inscrits en attente de renouvellement de licence</div>
       <div class="userlist">
-        {% for user in event.ranked_leaders() %}
-          {{ macros.leader_icon(user) }}
+        {% for registration in event.pending_for_renewal_registrations() %}
+          <div class="useractionmenu">
+            {{ macros.registration_icon(registration) }}
+          </div>
         {% endfor %}
       </div>
-      
-      {% if event.coleaders() | length %}
-        <h4 class="heading-4">Co-encadrants en formation</h4>
-        <div class="userlist">  
-          {% for registration in event.coleaders() %}
-              {{ macros.registration_icon(registration) }}
-          {% endfor %}
-        </div>
-      {% endif %}
-      </div>
     </div>
+  {% endif %}
 
-    {# Active registrations  #}
-
-    <div class="subscriptions">
-      <h3 class="heading-3"> Inscrits {{event.num_taken_slots()}} / {{event.num_slots}}
-          {% if event.num_pending_registrations() > 0 %}
-            (dont {{event.num_pending_registrations()}} en attente)
-          {% endif %}
-
-          {% if not event.has_free_slots() %}
-            {% if event.has_free_waiting_slots() %}
-                <span class="tag blue">LISTE D'ATTENTE</span>
-            {% else %}
-                <span class="tag red">COMPLET</span>
-            {% endif %}
-
-          {% endif %}
-      </h3> 
- 
-      {% if event.num_online_slots > 0 or event.num_waiting_list > 0 %}
-        <p>Les inscriptions en ligne sont possibles {{format_datetime_range(event.registration_open_time, event.registration_close_time)}}. </p>
-      {% endif %}
-
-      <div class="userlist">
-        {% set active_normal_registrations = event.active_normal_registrations() %}
-        {% set nb_registrations_to_display = 11 %}
-        {% for registration in active_normal_registrations %}
-            <div class="{{ "display-none" if loop.index > nb_registrations_to_display }}">
-              {{ macros.registration_icon(registration) }}
-            </div>
-        {% endfor %}
-        {% if active_normal_registrations|length > nb_registrations_to_display %}
-          <button onclick="showAllRegistration(this)" class="button button-secondary padding-s">
-              Voir plus ({{ active_normal_registrations|length - nb_registrations_to_display }})
-          </button>
-        {% endif %}
-      </div>
-
-     {# Registrations pending licence renewal #}
-      {% if event.has_edit_rights(current_user) and event.pending_for_renewal_registrations() %}
-        <div class="flash-warning flash margin-top-m">
-          <div class="heading-4">Attention : Inscrits en attente de renouvellement de licence</div>
-          <div class="userlist">
-            {% for registration in event.pending_for_renewal_registrations() %}
-                <div class="useractionmenu">
-                {{ macros.registration_icon(registration) }}
-                </div>
-            {% endfor %}
-          </div>
-        </div>
-      {% endif %}
-
-      {% if current_user.is_active %}
-        {% if not current_user.has_valid_phone_number() %}
-          <div class="flash-warning flash">
-              {{get_bad_phone_message(current_user) | safe }}
-          </div>
-        {% endif %}
-        {% if not current_user.has_valid_phone_number(emergency=True) %}
-          <div class="flash-warning flash">
-              {{get_bad_phone_message(current_user, emergency=True) | safe }}
-          </div>
-        {% endif %}
-      {% endif %}
-
-      {# Current user status and self-register#}
-
-      {% if event.is_registered(current_user) %}
-        <p>Vous êtes inscrit à cet évènement en tant que 
-           {{event.existing_registrations(current_user)[0].level.display_name()}}
-           avec le statut {{event.existing_registrations(current_user)[0].status.display_name()}}.
-        </p>
-      {% endif %}
- 
-      {% if event.is_registered(current_user) %}
-        {% if event.is_rejected(current_user)%}
-          <p>Votre inscription a été refusée.</p>
-        {% elif event.is_unregistered(current_user) %}
-          <p>Vous vous êtes désincrit. Si vous souhaitez vous réinscrire, contactez l'encadrant.</p>
-        {% else %}
-          {# Active registration or waiting list #}
-
-          {%if event.is_pending_payment(current_user) %}
-            {% for r in event.existing_registrations(current_user) %}
-              {% if r.is_pending_payment() %}
-                {% for payment in r.unsettled_payments() %}
-                  {{ pending_payment.text(payment, "Votre inscription") }}
-                {% else %}
-                  {# No pending payments, propose to choose item and price #}
-                  <p>Votre inscription est en attente de paiement.</p>
-                  {% with registration=r, is_leader=False %}
-                    {% include 'partials/event/payment_item_choice.html' %}
-                  {% endwith %}
-                {% endfor %}
-              {% endif %}
-            {% endfor %}
-          {%endif%}
-
-          {% if not current_user.check_license_valid_at_time(event.end) %}
-            {# Pending licence renewal #}
-            <form action="{{url_for('profile.force_user_sync')}}" method="post" id="refresh_extranet">
-              <p>
-                Votre licence va expirer avant la fin de l'événement; votre demande d'inscription a été prise en compte, mais ne sera confirmée qu'une fois le renouvellement effectif.
-                Si vous venez de renouveler votre licence, merci de resynchroniser vos informations FFCAM via le bouton ci-dessous. <br />
-                <button type="submit" class="button button-secondary">
-                  <img class="icon" src="{{ url_for('static', filename='img/icon/ionicon/md-ribbon.svg') }}"/> Resynchroniser mes informations FFCAM
-                </button>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-              </p>
-            </form>
-          {% endif %}
-
-          {# Actions: pay pending payments, unregister #}
-          {% set has_pending_payment = event.is_pending_payment(current_user) %}
-          {% set can_unregister = current_time < event.start %}
-          {% if has_pending_payment or can_unregister %}
-            <div class="collective-display--actions">
-              {% if has_pending_payment %}
-                {% for r in event.existing_registrations(current_user) if r.is_pending_payment() %}
-                  {% for payment in r.unsettled_payments() %}
-                    {{ pending_payment.buttons(payment) }}
-                  {% endfor %}
-                {% endfor %}
-              {% endif %}
-              {% if can_unregister %}
-                {{ self_unregister.button(Configuration, event.is_in_late_unregistration_period(current_user)) }} {# Late Unregister condition #}
-              {% endif %}
-            </div>
-            <br/>
-          {% endif %}
-
-          {# Questionnaire #}
-          {% include 'partials/event/questionnaire.html' %}
-
-        {% endif %}
-      {% else %}  {#  Not registered, display registration conditions #}
-        {% if event.event_type.license_types %}
-            Les inscriptions en ligne sont restreintes aux licenses de type {{event.event_type.license_types}},
-            {% if event.event_type.has_valid_license(current_user) %}
-              ce qui est votre cas.
-            {% else %}
-              ce qui n'est pas votre cas.
-            {% endif %}
-            <br/>
-        {% endif %}
-        {% if event.user_group and event.user_group.has_conditions() %}
-            Les inscriptions en ligne sont restreintes aux 
-            {% with user_group = event.user_group %}
-              {% include 'partials/user-group-text.html' %}
-            {% endwith %},
-            {% if event.user_group.contains(current_user, time=event.start) %}
-              dont vous faites partie.
-            {% else %}
-              dont vous ne faites pas partie.
-            {% endif %}
-            <br/>
-        {% endif %}
-      {% endif %}
-
-
-        {% if event.can_self_register(current_user, current_time) %}
-          {{ self_register.button() }}
-        {% elif not event.is_confirmed() %}
-          <p>Inscriptions indisponibles actuellement.</p>
-        {% elif (event.num_online_slots == 0 and event.num_waiting_list == 0) or not event.has_defined_registration_date() %}
-          <p>Il n'y a pas d'inscription par Internet pour cet événement</p>
-        {% elif current_time < event.registration_open_time %}
-            {% if payment_item_choice_form and payment_item_choice_form.item_price.choices %}
-              <p>Cet événement sera payant; sous réserve de changement, les tarifs suivants vous seront proposés :
-                <ul>
-                  {% for id, choice in payment_item_choice_form.item_price.choices%}
-                    <li>{{choice}}</li>
-                  {% endfor %}
-                </ul>
-              </p>
-            {% endif %}
-
-        {% elif current_user.is_active and current_user.is_suspended() %}
-          <p>Votre compte est suspendu jusqu'au {{format_date(current_user.suspension_end_date())}}  suite à un trop grand nombre de désinscriptions tardives ou d'absences non justifiées. Vous pourrez vous ré-inscrire à nouveau après cette échéance. Si vous pensez que c'est une erreur, merci de contacter un administrateur.</p>
-
-        {% elif current_time > event.registration_close_time %}
-          <p>Les inscriptions sont closes.</p>
-        {% elif not event.has_free_online_slots()%}
-            {% if event.num_online_slots != 0 %}
-              <p>Le nombre maximum d'inscrits par internet a été atteint.</p>
-            {% else %}
-              <p>Les inscriptions se font par la liste d'attente.</p>
-            {% endif %}
-        {% endif %}
-
-        {% if (event.num_waiting_list != 0 and not event.has_free_online_slots()) or event.num_waiting_registrations() > 0 %}
-          <h3 class="heading-3"> Liste d'attente {{event.num_waiting_registrations() }} / {{ event.num_waiting_list }}
-              {% if not event.has_free_waiting_slots() %}
-                <span class="tag red">COMPLET</span>
-              {% endif %}
-          </h3>
-          {% if event.can_self_register(current_user, current_time, true) %}
-              {{ self_register.button(True) }}
-          {% endif %}
-          <br/>
-          <div class="userlist">
-            {% for registration in event.waiting_registrations() %}
-                <div class="useractionmenu">
-                  {{ macros.registration_icon(registration) }}
-                </div>
-            {% endfor %}
-          </div>
-        {% endif %}
-
-    </div>
-
-    {% include 'event/partials/whatsapp.html' %}
-
-    {# Leader payment #}
-    {% if event.requires_payment() and event.is_leader(current_user) %}
+  {# Leader payment #}
+  {% if event.requires_payment() and event.is_leader(current_user) %}
+    <div class="administration collective-display--administration">
       <p>Cet événement est payant; en tant qu'encadrant ou bénévole, vous pouvez participer aux frais.</p>
       {% if event.has_approved_or_unsettled_payments(current_user) %}
         {% for payment in event.user_payments(current_user) %}
-          {%if payment.is_unsettled() %}
+          {% if payment.is_unsettled() %}
             {{ pending_payment.text(payment, "Votre participation aux frais") }}
             <div class="collective-display--actions">{{ pending_payment.buttons(payment) }}</div>
-          {%elif payment.is_approved()%}
+          {% elif payment.is_approved() %}
             <p>Vous avez réglé <a href="{{url_for('payment.payment_details', payment_id=payment.id)}}">'{{payment.item.title}} -- {{payment.price.title}}'</a></p>
-          {%endif%}
+          {% endif %}
         {% endfor %}
-      {%else%}
-        {% with is_leader=True%}
-            {% include 'partials/event/payment_item_choice.html' %}
+      {% else %}
+        {% with is_leader=True %}
+          {% include 'partials/event/payment_item_choice.html' %}
         {% endwith %}
       {% endif %}
-    {% endif %}
+    </div>
+  {% endif %}
 
-
-    {# Payment-pending registrations #}
-
-    {% if event.requires_payment()  and event.has_edit_rights(current_user) and event.num_pending_registrations() > 0 %}
-    <div class="administration">
+  {# Payment-pending registrations #}
+  {% if event.requires_payment() and event.has_edit_rights(current_user) and event.num_pending_registrations() > 0 %}
+    <div class="administration collective-display--administration">
       <h4 class="heading-4">Inscriptions en attente de paiement</h4>
       <ul>
-      {% for registration in event.registrations if registration.is_pending_payment() %}
-        {{ macros.registration_admin_list_item(registration) }}<br/>
-      {% else %}
-        <li>Aucune inscription en attente de paiement.</li>
-      {% endfor %}
+        {% for registration in event.registrations if registration.is_pending_payment() %}
+          {{ macros.registration_admin_list_item(registration) }}<br/>
+        {% else %}
+          <li>Aucune inscription en attente de paiement.</li>
+        {% endfor %}
       </ul>
     </div>
-    {% endif %}
+  {% endif %}
 
-    <div id="description" class="collective-display--description">
-      <h4 class="heading-3">Description</h4>
-      {{ event.rendered_description | safe  }}
-    </div>
-
-    {% if Configuration.RETEX_ENABLED %}
-    {% include 'retex/partials/display.html' %}
-    {% endif %}
-
-    {% if event.uploaded_files | length %}
-    <div id="uploaded_files">
-      <strong>Fichier joints: </strong>
-      {% for file in event.uploaded_files %}
-        <a class="collective-display--uploaded-file-link" href="{{file.url()}}">{{file.name}} <span>({{format_bytes(file.size)}})</span></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if event.user_answers(current_user) %}
-    <h3 class="heading-3">Vos réponses au questionnaire</h3>
-    Pour rappel, vous avez fourni les réponses suivantes. Pour les modifier, contactez l'encadrant.
-
-    {% for qa in event.user_answers(current_user) %}
-    <p>
-    <span class="h-s">{{qa.question.title}}</span>
-    {{qa.value}}
-    </p>
-
-    {% endfor %}
-    {% endif %}
-
-    {% if event.requires_payment() %} {% include 'partials/event/payment_item_list.html' %} {% endif %}
-    <br/>
-
-
-
-    {# Administration #}
-    {% include 'event/partials/admin.html' %}
-    
-  </div>
+  {# Administration #}
+  {% include 'event/partials/admin.html' %}
 </div>
-
-
 {% endblock %}
