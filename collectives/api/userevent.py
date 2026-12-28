@@ -26,6 +26,7 @@ from collectives.models import (
     db,
 )
 from collectives.utils.access import valid_user
+from collectives.utils.profile_token import can_view_user_profile
 
 
 class RegistrationSchema(marshmallow.SQLAlchemyAutoSchema):
@@ -152,7 +153,10 @@ def user_events(user_id):
         - additional header (content as JSON)
     :rtype: (string, int, dict)
     """
-    if int(user_id) != current_user.id and not current_user.can_read_other_users():
+    user = db.session.get(User, user_id)
+    token = flask.request.args.get("token", "")
+    event_id = flask.request.args.get("event_id", type=int, default=0)
+    if not can_view_user_profile(current_user, user, token=token, event_id=event_id):
         return (
             json.dumps({"data": [], "last_page": 1, "total": 0}),
             403,
@@ -176,7 +180,6 @@ def user_events(user_id):
 
     events = paginated.items
 
-    user = db.session.get(User, user_id)
     for event in events:
         event.registration = event.existing_registrations(user)[0]
 
@@ -205,7 +208,11 @@ def leader_events(leader_id):
     """
     leader = User.query.filter_by(id=leader_id).first()
 
-    if leader is None or not leader.can_create_events():
+    if (
+        leader is None
+        or not leader.can_create_events()
+        or not current_user.can_see_leader_profile(leader)
+    ):
         return (
             json.dumps({"data": [], "last_page": 1, "total": 0}),
             403,

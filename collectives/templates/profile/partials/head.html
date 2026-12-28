@@ -3,7 +3,7 @@
   <script src="{{ url_for('api.models_to_js') }}"></script>
 
   <script>
-      var ajaxURL= '/api/user/{{user.id}}/events';
+      var ajaxURL = {{ url_for('api.user_events', user_id=user.id, token=request.args.get('token') or None, event_id=event_id or None) | tojson }};
   </script>
   <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
 

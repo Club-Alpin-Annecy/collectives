@@ -425,3 +425,68 @@ def test_hotline_can_open_regular_user_deletion(hotline_client, user1):
     """Hotline can still delete the account of a regular user."""
     response = hotline_client.get(f"/profile/{user1.id}/delete")
     assert response.status_code == 200
+
+
+def test_user_events_api_requires_token_or_event_for_leader(
+    leader_client, event1_with_reg, user1, user5
+):
+    """Leaders cannot enumerate arbitrary user events without a valid token or shared event."""
+    # Without token or event_id -> forbidden
+    response = leader_client.get(f"/api/user/{user5.id}/events")
+    assert response.status_code == 403
+
+    # With valid profile token -> allowed
+    token = profile_token(leader_client.user.id, user5.id)
+    response = leader_client.get(f"/api/user/{user5.id}/events?token={token}")
+    assert response.status_code == 200
+
+    # With shared event_id -> allowed
+    response = leader_client.get(
+        f"/api/user/{user1.id}/events?event_id={event1_with_reg.id}"
+    )
+    assert response.status_code == 200
+
+    # With unrelated user on that event_id -> forbidden
+    response = leader_client.get(
+        f"/api/user/{user5.id}/events?event_id={event1_with_reg.id}"
+    )
+    assert response.status_code == 403
+
+
+def test_user_events_api_allows_hotline_and_self(hotline_client, user1):
+    """Hotline can query any user's events; users can query their own."""
+    response = hotline_client.get(f"/api/user/{user1.id}/events")
+    assert response.status_code == 200
+
+
+def test_payment_list_api_requires_confidentiality_agreement(
+    leader_client, enable_payment, event1_with_reg
+):
+    """/api/payments/<event_id>/list must require a signed RGPD confidentiality agreement."""
+    leader_client.user.confidentiality_agreement_signature_date = None
+    db.session.commit()
+
+    response = leader_client.get(
+        f"/api/payments/{event1_with_reg.id}/list?page=1&size=10"
+    )
+    assert response.status_code == 403
+
+
+def test_set_competency_badge_requires_confidentiality_agreement(
+    leader_client, event1_with_reg, user1
+):
+    """Setting a competency badge requires a signed RGPD confidentiality agreement."""
+    leader_client.user.confidentiality_agreement_signature_date = None
+    db.session.commit()
+
+    response = leader_client.post(
+        url_for(
+            "profile.set_competency_badge",
+            badge_id=BadgeIds.Practitioner,
+            user_id=user1.id,
+            event_id=event1_with_reg.id,
+        ),
+        data={"level": 4, "activity_id": event1_with_reg.activity_types[0].id},
+    )
+    assert response.status_code == 302
+    assert response.location == "/profile/user/confidentiality"

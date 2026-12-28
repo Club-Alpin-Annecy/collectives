@@ -10,7 +10,11 @@ from sqlalchemy.orm import selectinload
 from collectives.api.common import blueprint, marshmallow
 from collectives.api.schemas import EventSchema
 from collectives.models import Event, ItemPrice, Payment, PaymentItem, PaymentStatus, db
-from collectives.utils.access import payments_enabled, valid_user
+from collectives.utils.access import (
+    confidentiality_agreement,
+    payments_enabled,
+    valid_user,
+)
 from collectives.utils.numbers import format_currency
 from collectives.utils.payment import extract_payments
 
@@ -195,6 +199,7 @@ class MyPaymentSchema(PaymentSchema):
 @blueprint.route("/payments/list", methods=["GET"])
 @valid_user(True)
 @payments_enabled(True)
+@confidentiality_agreement(True)
 def list_payments(event_id=None):
     """Api endpoint for listing all payments associated to an event.
 
