@@ -58,3 +58,29 @@ def test_search_returns_valid_profile_token(leader_client, user1, user2):
     assert result["token"] == profile_token(leader_client.user.id, user1.id)
     # A different viewer would get a different token
     assert result["token"] != profile_token(user2.id, user1.id)
+
+
+def test_search_users_escapes_like_wildcards(leader_client, user1, user2):
+    """LIKE wildcards (% and _) in the query must be matched literally."""
+    for wildcard_query in ("%%", "__", "%_%"):
+        response = leader_client.get(get_url(wildcard_query, max_returns=100))
+        assert response.status_code == 200
+        assert response.json == []
+
+
+def test_search_users_caps_limit(leader_client, user1, user2, user3, monkeypatch):
+    """The l parameter is clamped to MAX_AUTOCOMPLETE_LIMIT."""
+    from collectives.api import autocomplete_user
+
+    monkeypatch.setattr(autocomplete_user, "MAX_AUTOCOMPLETE_LIMIT", 2)
+    user1.last_name = "Dupont"
+    user2.last_name = "Dupont"
+    user3.last_name = "Dupont"
+
+    response = leader_client.get(get_url("Dupont", max_returns=1000))
+    assert response.status_code == 200
+    assert len(response.json) == 2
+
+    response = leader_client.get(get_url("Dupont", max_returns=-5))
+    assert response.status_code == 200
+    assert len(response.json) == 1

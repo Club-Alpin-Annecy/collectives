@@ -48,11 +48,38 @@ class PublicAutocompleteUserSchema(UserIdentitySchema):
         )
 
 
+MAX_AUTOCOMPLETE_LIMIT = 20
+"""Maximum number of items returned by user/leader autocomplete endpoints.
+
+:type: int
+"""
+
+
+def _escape_like(pattern: str) -> str:
+    """Escape SQL LIKE wildcard characters so user input is matched literally.
+
+    :param str pattern: Raw user search string.
+    :returns: Escaped pattern safe for ``.like(..., escape="\\\\")``.
+    """
+    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _parse_limit(default: int = 8) -> int:
+    """Parse and clamp the ``l`` query parameter to ``[1, MAX_AUTOCOMPLETE_LIMIT]``.
+
+    :param int default: Default limit when ``l`` is missing or invalid.
+    :returns: Clamped positive integer limit.
+    """
+    limit = request.args.get("l", default=default, type=int)
+    return min(max(limit, 1), MAX_AUTOCOMPLETE_LIMIT)
+
+
 def _make_autocomplete_query(pattern: str) -> Query:
     """Builds the autocomplete query for the provided pattern"""
 
+    escaped = _escape_like(pattern.lower())
     query = db.session.query(User)
-    query = query.filter(func.lower(User.full_name()).like(f"%{pattern}%"))
+    query = query.filter(func.lower(User.full_name()).like(f"%{escaped}%", escape="\\"))
     query = query.order_by(User.is_active.desc(), User.full_name(), User.id)
 
     return query
@@ -80,7 +107,7 @@ def autocomplete_users():
     if pattern is None or (len(pattern) < 2):
         found_users = []
     else:
-        limit = request.args.get("l", default=8, type=int)
+        limit = _parse_limit()
         found_users = _make_autocomplete_query(pattern).limit(limit)
 
     results = AutocompleteUserSchema(many=True).dump(found_users)
@@ -111,7 +138,7 @@ def autocomplete_leaders():
     if len(pattern) < 2:
         found_users = []
     else:
-        limit = request.args.get("l", default=8, type=int)
+        limit = _parse_limit()
 
         query = _make_autocomplete_query(pattern)
         query = query.filter(User.led_events)
@@ -148,7 +175,7 @@ def autocomplete_available_leaders():
     if pattern is None or (len(pattern) < 2):
         found_users = []
     else:
-        limit = request.args.get("l", default=8, type=int)
+        limit = _parse_limit()
 
         query = _make_autocomplete_query(pattern)
         event_type = db.session.get(

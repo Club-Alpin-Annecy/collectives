@@ -40,3 +40,12 @@ def test_search_available_leaders(leader_client, user2, leader_user, leader2_use
     assert response.status_code == 200
     assert len(response.json) == 1
     assert response.json[0]["full_name"] == "Evan PRZEWODNIK"
+
+
+def test_search_leaders_escapes_like_wildcards(
+    client, leader_user_with_event, leader2_user_with_event
+):
+    """Unauthenticated leader autocomplete escapes LIKE wildcards."""
+    response = client.get(get_url("%%", max_returns=1000))
+    assert response.status_code == 200
+    assert response.json == []
