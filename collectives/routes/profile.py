@@ -489,6 +489,14 @@ def set_competency_badge(user_id: int, badge_id: int, event_id: int):
         flash("Non autorisé", "error")
         return redirect(url_for(".show_user", user_id=user_id, event_id=event_id))
 
+    if not current_user.has_signed_ca():
+        flash(
+            """Vous devez signer la charte RGPD avant de pouvoir
+                 accéder à des informations des utilisateurs""",
+            "error",
+        )
+        return redirect(url_for("profile.confidentiality_agreement"))
+
     badge_id = BadgeIds(badge_id)
 
     form = CompetencyBadgeForm(badge_id=badge_id)

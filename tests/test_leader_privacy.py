@@ -75,3 +75,19 @@ def test_event_page_shows_leader_link_for_supervisor(
     assert response.status_code == 200
     leader_url = f"/profile/organizer/{leader_user.id}"
     assert leader_url in response.text
+
+
+def test_leader_events_api_respects_leader_privacy(
+    user1_client, leader_user, enable_leader_privacy
+):
+    """With LEADER_PRIVACY, regular users get 403 on /api/leader/<id>/events."""
+    response = user1_client.get(f"/api/leader/{leader_user.id}/events")
+    assert response.status_code == 403
+
+
+def test_leader_events_api_allowed_for_supervisor_with_leader_privacy(
+    supervisor_client, leader_user, enable_leader_privacy
+):
+    """With LEADER_PRIVACY, a supervisor of the leader's activity can still query /api/leader/<id>/events."""
+    response = supervisor_client.get(f"/api/leader/{leader_user.id}/events")
+    assert response.status_code == 200
