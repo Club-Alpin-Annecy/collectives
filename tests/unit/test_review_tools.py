@@ -144,6 +144,7 @@ def test_parse_rule_ids_on_real_coding_md(lib):
         "HTML1",
         "UI1",
         "UI2",
+        *(f"FE{i}" for i in range(1, 4)),
         *(f"ALL{i}" for i in range(1, 4)),
         *(f"DB{i}" for i in range(1, 4)),
         *(f"SEC{i}" for i in range(1, 6)),
