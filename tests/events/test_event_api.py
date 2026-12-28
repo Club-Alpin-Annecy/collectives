@@ -262,3 +262,42 @@ def test_event_occupied_slots_match_event_page(user1_client, event1_with_reg):
         response = user1_client.get(data[0]["view_uri"])
         assert response.status_code == 200
         assert f"Inscrits {expected} / 10" in response.text
+
+
+def test_event_card_fields_present(user1_client, event1):
+    """Ensure /api/events/ exposes every field read by the home page event cards."""
+    event1.tag_refs.append(EventTag(6))
+    db.session.commit()
+
+    response = user1_client.get(
+        "/api/events/?page=1&size=25&sorters[0][field]=start&sorters[0][dir]=asc"
+    )
+    assert response.status_code == 200
+    event = response.json["data"][0]
+
+    required_fields = {
+        "id",
+        "title",
+        "start",
+        "end",
+        "photo_uri",
+        "view_uri",
+        "status",
+        "visibility",
+        "num_slots",
+        "num_online_slots",
+        "free_slots",
+        "occupied_slots",
+        "registration_open_time",
+        "registration_close_time",
+        "has_free_slots",
+        "has_free_waiting_slots",
+        "has_free_online_slots",
+        "activity_types",
+        "leaders",
+        "tags",
+    }
+    assert required_fields.issubset(event.keys())
+    assert {"id", "icon", "name"}.issubset(event["activity_types"][0].keys())
+    assert {"id", "full_name", "avatar_uri"}.issubset(event["leaders"][0].keys())
+    assert {"short", "name"}.issubset(event["tags"][0].keys())

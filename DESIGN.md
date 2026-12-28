@@ -127,6 +127,8 @@ heights or radius.
 * **Radius:** 0 for buttons, 5 px for badges, 6 px for cards and sheets, 8 px for fields, round for chips.
 * **Height:** 44 px, or 40 px with `compact` in dense areas.
 * **Tones:** `info`, `success`, `warning`, `danger`, `neutral`.
+* **Progress bar:** `default`, `warning`, `danger`, and `neutral` (`$color-slate-500`, 3.6:1 against the
+  track) for a count that is only informative, such as events without online registration.
 * **Breakpoints:** 700 px and 960 px.
 * **Forms:** `name` is sent by a native POST. `DatePicker` shows `jj/mm/aaaa` and sends `yyyy-mm-dd`.
 * **Other controls:** wrap a PrimeReact input without equivalent here (such as AutoComplete) in `ControlBox`.

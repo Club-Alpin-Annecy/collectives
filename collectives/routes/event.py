@@ -267,9 +267,6 @@ def index(activity_type_id=None, name=""):
                 "static",
                 filename=f"caf/esprit club alpin {Configuration.COVER_LOGO_COLOR}.png",
             ),
-            "arrowDown": url_for(
-                "static", filename="img/icon/ionicon/ios-arrow-down.svg"
-            ),
             "bannerMessage": str(markdown_to_html(Configuration.BANNER_MESSAGE)),
         },
     }

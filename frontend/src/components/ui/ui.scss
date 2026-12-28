@@ -1022,6 +1022,10 @@
   &--danger &__fill {
     background: $color-red-primary;
   }
+
+  &--neutral &__fill {
+    background: $color-slate-500; // 3.6:1 against the track
+  }
 }
 
 // ----------------------------------------------------------- AvatarStack

@@ -4,7 +4,7 @@ import { classNames } from "primereact/utils";
 interface ProgressBarProps {
   value: number;
   max: number;
-  tone?: "default" | "warning" | "danger";
+  tone?: "default" | "warning" | "danger" | "neutral";
   className?: string;
 }
 
