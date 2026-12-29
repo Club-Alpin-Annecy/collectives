@@ -260,7 +260,7 @@
                 {% endfor %}
               {% endif %}
               {% if can_unregister %}
-                {{ self_unregister.button(Configuration, event.is_in_late_unregistration_period(current_user)) }} {# Late Unregister condition #}
+                {{ self_unregister.button(Configuration, event.is_in_late_unregistration_period(current_user), current_user.number_of_valid_warning_badges()) }} {# Late Unregister condition #}
               {% endif %}
             </div>
             <br/>

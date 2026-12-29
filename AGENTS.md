@@ -21,6 +21,7 @@ runs on MariaDB, development and tests also on SQLite.
  * Format: `uvx ruff format`
  * Lint: `uvx ruff check`
  * Tests: `uv run pytest tests/<file>` (run the files related to the change)
+ * Tests in parallel (full suite in ~30s instead of ~2min): `uv run --with pytest-xdist pytest -n auto tests/`
  * All CI jobs locally: `./run_ci_jobs_locally.sh`
 
 ## Rules

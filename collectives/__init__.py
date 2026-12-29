@@ -221,7 +221,7 @@ def create_app(config_filename="config.py", extra_config=None):
         )
 
         assets.register("scss_all", scss)
-        if not app.config.get("DEBUG", False):
+        if not app.config.get("DEBUG", False) and app.config.get("ASSETS_BUILD", True):
             # production environment
             scss.build()
 

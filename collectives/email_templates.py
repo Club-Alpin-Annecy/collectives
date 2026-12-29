@@ -300,6 +300,23 @@ def send_update_waiting_list_notification(
         current_app.logger.error(f"Mailer error: {err}")
 
 
+def _warning_title(num_valid_warning_badges: int) -> str:
+    """Compute the warning title displayed in notification mail subjects.
+
+    The count includes the warning badge that has just been assigned: the
+    notification is sent after :py:meth:`User.increment_warning_badges`.
+
+    :param num_valid_warning_badges: Number of valid warning badges held by
+        the user, including the latest one.
+    :return: The warning title to insert in the mail subject.
+    """
+    if num_valid_warning_badges >= Configuration.NUM_WARNINGS_BEFORE_SUSPENSION:
+        return "dernier avertissement"
+    if num_valid_warning_badges <= 1:
+        return "premier avertissement"
+    return f"avertissement {num_valid_warning_badges}"
+
+
 def send_late_unregistration_notification(event, user):
     """
     Send a notification to the user who recently unregistered lately from an event.
@@ -312,22 +329,20 @@ def send_late_unregistration_notification(event, user):
 
     # Check if the user has a valid suspended badge
     has_valid_suspended_badge = user.has_a_valid_badge([BadgeIds.Suspended])
-    num_valid_warning_badges = len(
-        user.matching_badges([BadgeIds.UnjustifiedAbsenceWarning], valid_only=True)
-    )
-    warning_title = (
-        "premier avertissement"
-        if num_valid_warning_badges == 1
-        else "dernier avertissement"
-    )
+    num_valid_warning_badges = user.number_of_valid_warning_badges()
+    warning_title = _warning_title(num_valid_warning_badges)
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
-        content = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE
+        content = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_SUBJECT
+        # The suspension mail states the member's actual offense count this year
+        num_warnings_for_suspension = num_valid_warning_badges
     else:
         content = Configuration.LATE_UNREGISTER_WARNING_MESSAGE
         title = Configuration.LATE_UNREGISTER_WARNING_SUBJECT
+        # The warning mail states the offense count that triggers a suspension
+        num_warnings_for_suspension = Configuration.NUM_WARNINGS_BEFORE_SUSPENSION + 1
 
     try:
         message = content.format(
@@ -336,8 +351,10 @@ def send_late_unregistration_notification(event, user):
             event_title=event.title,
             nb_heures=Configuration.LATE_UNREGISTRATION_THRESHOLD,
             nb_semaines_suspension=Configuration.SUSPENSION_DURATION,
-            num_warnings_for_suspension=Configuration.NUM_WARNINGS_BEFORE_SUSPENSION
-            + 1,
+            num_warnings_for_suspension=num_warnings_for_suspension,
+            guide_link=url_for(
+                "static", filename=Configuration.GUIDE_FILE, _external=True
+            ),
             link=url_for(
                 "event.view_event",
                 event_id=event.id,
@@ -370,31 +387,32 @@ def send_unjustified_absence_notification(event, user):
 
     # Check if the user has a valid suspended badge
     has_valid_suspended_badge = user.has_a_valid_badge([BadgeIds.Suspended])
-    num_valid_warning_badges = len(
-        user.matching_badges([BadgeIds.UnjustifiedAbsenceWarning], valid_only=True)
-    )
-    warning_title = (
-        "premier avertissement"
-        if num_valid_warning_badges == 1
-        else "dernier avertissement"
-    )
+    num_valid_warning_badges = user.number_of_valid_warning_badges()
+    warning_title = _warning_title(num_valid_warning_badges)
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
-        content = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE
+        content = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_SUBJECT
+        # The suspension mail states the member's actual offense count this year
+        num_warnings_for_suspension = num_valid_warning_badges
     else:
         content = Configuration.UNJUSTIFIED_ABSENCE_WARNING_MESSAGE
         title = Configuration.UNJUSTIFIED_ABSENCE_WARNING_SUBJECT
+        # The warning mail states the offense count that triggers a suspension
+        num_warnings_for_suspension = Configuration.NUM_WARNINGS_BEFORE_SUSPENSION + 1
 
     try:
         message = content.format(
             user_name=user.full_name(),
             event_main_leader=event.main_leader.full_name(),
             event_title=event.title,
+            nb_heures=Configuration.LATE_UNREGISTRATION_THRESHOLD,
             nb_semaines_suspension=Configuration.SUSPENSION_DURATION,
-            num_warnings_for_suspension=Configuration.NUM_WARNINGS_BEFORE_SUSPENSION
-            + 1,
+            num_warnings_for_suspension=num_warnings_for_suspension,
+            guide_link=url_for(
+                "static", filename=Configuration.GUIDE_FILE, _external=True
+            ),
             link=url_for(
                 "event.view_event",
                 event_id=event.id,

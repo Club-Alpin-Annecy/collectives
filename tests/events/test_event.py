@@ -10,12 +10,14 @@ from openpyxl import load_workbook
 
 from collectives.models import (
     ActivityType,
+    BadgeIds,
     Event,
     EventStatus,
     EventVisibility,
     Payment,
     Question,
     QuestionType,
+    Registration,
     RegistrationStatus,
     RoleIds,
     db,
@@ -23,7 +25,8 @@ from collectives.models import (
 from collectives.models.user_group import GroupEventCondition, UserGroup
 from collectives.utils.time import current_time
 from tests import utils
-from tests.fixtures.user import promote_user
+from tests.fixtures.client import login
+from tests.fixtures.user import add_badge_to_user, promote_user
 from tests.mock.config import configuration_override
 
 # pylint: disable=redefined-outer-name
@@ -654,6 +657,105 @@ def test_update_attendance_upcoming_event(
 
     assert "participation" in confirm_mail["subject"].lower()
     assert "bientôt" in confirm_mail["message"]
+
+
+def test_update_attendance_unjustified_absence_notification(
+    leader_client,
+    event1_with_reg_waiting_list,
+    mail_success_monkeypatch,
+    enable_sanctions,
+):
+    """Marking a registration as unjustified absent sends the unjustified
+    absence notification, not the late unregistration one."""
+    event = event1_with_reg_waiting_list
+    db.session.commit()
+
+    active_reg = event.active_registrations()[0]
+    data = {f"reg_{active_reg.id}": RegistrationStatus.UnJustifiedAbsentee.value}
+
+    response = leader_client.post(f"/collectives/{event.id}/attendance", data=data)
+    assert response.status_code == 302
+
+    db.session.expire(active_reg)
+    assert active_reg.status == RegistrationStatus.UnJustifiedAbsentee
+    assert active_reg.user.number_of_valid_warning_badges() == 1
+
+    notification = mail_success_monkeypatch.sent_to(active_reg.user.mail)[0]
+    assert "absence" in notification["subject"].lower()
+    assert "désinscription" not in notification["subject"].lower()
+
+
+def test_update_attendance_unjustified_absence_suspension_notification(
+    leader_client,
+    event1_with_reg_waiting_list,
+    mail_success_monkeypatch,
+    enable_sanctions,
+):
+    """Marking a user at the warning threshold as unjustified absent suspends
+    them and sends the suspension notification with the actual offense count."""
+    event = event1_with_reg_waiting_list
+    active_reg = event.active_registrations()[0]
+    user = active_reg.user
+    for level in (1, 2):
+        add_badge_to_user(user, BadgeIds.UnjustifiedAbsenceWarning, level=level)
+    db.session.commit()
+
+    response = leader_client.post(
+        f"/collectives/{event.id}/attendance",
+        data={f"reg_{active_reg.id}": RegistrationStatus.UnJustifiedAbsentee.value},
+    )
+    assert response.status_code == 302
+
+    db.session.expire(active_reg)
+    assert active_reg.status == RegistrationStatus.UnJustifiedAbsentee
+    assert user.has_a_valid_badge([BadgeIds.Suspended])
+    assert user.number_of_valid_warning_badges() == 3
+
+    # Exactly one mail: a swallowed format error would send none
+    mails = mail_success_monkeypatch.sent_to(user.mail)
+    assert len(mails) == 1
+    assert "suspension" in mails[0]["subject"].lower()
+    # The body states the actual offense count and links the club guide,
+    # not the old hardcoded "troisième fois" / "Guides Collectives" text
+    assert "3ème fois" in mails[0]["message"]
+    assert "règlement du club" in mails[0]["message"]
+
+
+def test_update_attendance_no_duplicate_sanction_mail(
+    client,
+    user_with_no_warning_badge,
+    leader_user,
+    event_in_less_than_x_hours_with_reg,
+    mail_success_monkeypatch,
+    enable_sanctions,
+):
+    """Re-qualifying a late self-unregistration as unjustified absence assigns
+    no new badge and sends no second sanction mail."""
+    event = event_in_less_than_x_hours_with_reg
+    user = user_with_no_warning_badge
+
+    login(client, user)
+    response = client.post(
+        f"/collectives/{event.id}/self_unregister", follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert user.number_of_valid_warning_badges() == 1
+    assert len(mail_success_monkeypatch.sent_to(user.mail)) == 1
+
+    login(client, leader_user)
+    registration = Registration.query.filter_by(
+        event_id=event.id, user_id=user.id
+    ).first()
+    response = client.post(
+        f"/collectives/{event.id}/attendance",
+        data={f"reg_{registration.id}": RegistrationStatus.UnJustifiedAbsentee.value},
+    )
+    assert response.status_code == 302
+
+    db.session.expire(registration)
+    assert registration.status == RegistrationStatus.UnJustifiedAbsentee
+    assert user.number_of_valid_warning_badges() == 1
+    assert len(mail_success_monkeypatch.sent_to(user.mail)) == 1
 
 
 def test_preview_redirects_non_crawlers(client, event):

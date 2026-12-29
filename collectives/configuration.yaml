@@ -382,7 +382,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for late self unregistration to an event.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     LATE_UNREGISTER_ACCOUNT_SUSPENSION_SUBJECT:
@@ -390,7 +394,7 @@ Template mail:
         description: Email subject for user late self unregister account suspension
         type: ShortString
 
-    LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE:
+    LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE_v2:
         content: |
             Bonjour,
 
@@ -398,18 +402,22 @@ Template mail:
 
             Attention nous vous rappelons qu’une inscription vous engage.
 
-            Malgré nos rappels, c’est la troisième fois cette année que vous vous désinscrivez de manière tardive ou que vous n’êtes pas présent.
+            Malgré nos rappels, c’est la {num_warnings_for_suspension}ème fois cette année que vous vous désinscrivez de manière tardive ou que vous n’êtes pas présent.
             
             Cela pénalise profondément le bon fonctionnement du Club et cela prive d’autres personnes de participer à nos activités.
 
-            Comme indiqué dans le Guides Collectives, votre accès au site des collectives va être suspendu pour les '{nb_semaines_suspension}' prochaines semaines.
+            Comme indiqué dans le règlement du club ({guide_link}), votre accès au site des collectives va être suspendu pour les '{nb_semaines_suspension}' prochaines semaines.
 
             Lien vers l'événement :
             {link}
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for late self unregistration account suspension.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     UNJUSTIFIED_ABSENCE_WARNING_SUBJECT:
@@ -434,7 +442,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for unjustified absence to an event.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_SUBJECT:
@@ -442,7 +454,7 @@ Template mail:
         description: Email subject for user unjustified absence
         type: ShortString
 
-    UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE:
+    UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE_v2:
         content: |
             Bonjour,
 
@@ -450,18 +462,22 @@ Template mail:
 
             Attention nous vous rappelons qu’une inscription vous engage.
 
-            Malgré nos rappels, c’est la troisième fois cette année que vous vous désinscrivez de manière tardive ou que vous n’êtes pas présent.
+            Malgré nos rappels, c’est la {num_warnings_for_suspension}ème fois cette année que vous vous désinscrivez de manière tardive ou que vous n’êtes pas présent.
             
             Cela pénalise profondément le bon fonctionnement du Club et cela prive d’autres personnes de participer à nos activités.
 
-            Comme indiqué dans le Guides Collectives, votre accès au site des collectives va être suspendu pour les '{nb_semaines_suspension}' prochaines semaines.
+            Comme indiqué dans le règlement du club ({guide_link}), votre accès au site des collectives va être suspendu pour les '{nb_semaines_suspension}' prochaines semaines.
 
             Lien vers l'événement :
             {link}
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for unjustified absence account suspension.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     REJECTED_REGISTRATION_SUBJECT:
@@ -652,6 +668,16 @@ Désinscriptions tardives:
         content: 18
         description : Durée en heures de la période après inscription pendant laquelle la désinscription est tolérée
         type: Integer
+    LATE_UNREGISTER_DIALOG_MESSAGE:
+        content: |
+            Votre désinscription est tardive. Elle perturbe l’organisation prévue par l’encadrant bénévole et a pu priver de place une personne en liste d’attente qui aurait voulu participer. Pensez à prévenir l’encadrant.
+        description: Message shown in the self-unregistration confirmation dialog when the unregistration is late
+        type: LongString
+    LATE_UNREGISTER_DIALOG_SUSPENSION_MESSAGE:
+        content: |
+            Comme indiqué dans le règlement du club, une nouvelle désinscription non anticipée pourra entraîner une suspension temporaire de votre compte.
+        description: Warning shown in the self-unregistration confirmation dialog when the next late unregistration may suspend the account
+        type: LongString
 
 Loxya:
     LOXYA_ENABLED:
