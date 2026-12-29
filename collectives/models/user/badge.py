@@ -191,15 +191,19 @@ class UserBadgeMixin:
             db.session.rollback()
             raise e
 
-    def increment_warning_badges(self, registration: Registration):
+    def increment_warning_badges(self, registration: Registration) -> bool:
         """
         Increment warning badges based on user's conditions and number of warning badges,
         and assign or update the badge with appropriate expiration date and level.
+
+        :param registration: The registration the warning badges are attached to.
+        :return: True if a badge was assigned, False if there was nothing to do
+            (user already suspended or registration already sanctioned).
         """
 
         # Already suspended, do nothing
         if self.is_suspended():
-            return
+            return False
 
         # There is already a badge associated to this registration
         if any(
@@ -208,7 +212,7 @@ class UserBadgeMixin:
             if badge.badge_id
             in (BadgeIds.Suspended, BadgeIds.UnjustifiedAbsenceWarning)
         ):
-            return
+            return False
 
         # Fetch the number of warning & suspended badges, whether valid or not
         num_valid_warning_badges = len(
@@ -255,6 +259,8 @@ class UserBadgeMixin:
         except ValueError:
             # Badges update should not break unregistration logic
             pass
+
+        return True
 
     def remove_warning_badges(self, registration: Registration):
         """

@@ -1060,8 +1060,8 @@ def self_unregister(event_id):
         registration.status = RegistrationStatus.LateSelfUnregistered
         db.session.add(registration)
         if was_holding_slot and Configuration.ENABLE_SANCTIONS:
-            current_user.increment_warning_badges(registration)
-            send_late_unregistration_notification(event, current_user)
+            if current_user.increment_warning_badges(registration):
+                send_late_unregistration_notification(event, current_user)
     else:
         registration.status = RegistrationStatus.SelfUnregistered
         db.session.add(registration)
@@ -1365,8 +1365,8 @@ def update_attendance(event_id):
                 if registration.status in sanctioned_statuses:
                     # If a user is absent and it is unjustified,
                     # assign warning badges according to late unsubscription logic
-                    registration.user.increment_warning_badges(registration)
-                    send_unjustified_absence_notification(event, registration.user)
+                    if registration.user.increment_warning_badges(registration):
+                        send_unjustified_absence_notification(event, registration.user)
                 elif previous_status in sanctioned_statuses:
                     # If a user is absent and is getting cleared by a leader,
                     # remove warning badges for this registration. There may be several.

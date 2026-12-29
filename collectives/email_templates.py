@@ -329,15 +329,20 @@ def send_late_unregistration_notification(event, user):
 
     # Check if the user has a valid suspended badge
     has_valid_suspended_badge = user.has_a_valid_badge([BadgeIds.Suspended])
-    warning_title = _warning_title(user.number_of_valid_warning_badges())
+    num_valid_warning_badges = user.number_of_valid_warning_badges()
+    warning_title = _warning_title(num_valid_warning_badges)
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
         content = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_SUBJECT
+        # The suspension mail states the member's actual offense count this year
+        num_warnings_for_suspension = num_valid_warning_badges
     else:
         content = Configuration.LATE_UNREGISTER_WARNING_MESSAGE
         title = Configuration.LATE_UNREGISTER_WARNING_SUBJECT
+        # The warning mail states the offense count that triggers a suspension
+        num_warnings_for_suspension = Configuration.NUM_WARNINGS_BEFORE_SUSPENSION + 1
 
     try:
         message = content.format(
@@ -346,8 +351,7 @@ def send_late_unregistration_notification(event, user):
             event_title=event.title,
             nb_heures=Configuration.LATE_UNREGISTRATION_THRESHOLD,
             nb_semaines_suspension=Configuration.SUSPENSION_DURATION,
-            num_warnings_for_suspension=Configuration.NUM_WARNINGS_BEFORE_SUSPENSION
-            + 1,
+            num_warnings_for_suspension=num_warnings_for_suspension,
             guide_link=url_for(
                 "static", filename=Configuration.GUIDE_FILE, _external=True
             ),
@@ -383,15 +387,20 @@ def send_unjustified_absence_notification(event, user):
 
     # Check if the user has a valid suspended badge
     has_valid_suspended_badge = user.has_a_valid_badge([BadgeIds.Suspended])
-    warning_title = _warning_title(user.number_of_valid_warning_badges())
+    num_valid_warning_badges = user.number_of_valid_warning_badges()
+    warning_title = _warning_title(num_valid_warning_badges)
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
         content = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_SUBJECT
+        # The suspension mail states the member's actual offense count this year
+        num_warnings_for_suspension = num_valid_warning_badges
     else:
         content = Configuration.UNJUSTIFIED_ABSENCE_WARNING_MESSAGE
         title = Configuration.UNJUSTIFIED_ABSENCE_WARNING_SUBJECT
+        # The warning mail states the offense count that triggers a suspension
+        num_warnings_for_suspension = Configuration.NUM_WARNINGS_BEFORE_SUSPENSION + 1
 
     try:
         message = content.format(
@@ -400,8 +409,7 @@ def send_unjustified_absence_notification(event, user):
             event_title=event.title,
             nb_heures=Configuration.LATE_UNREGISTRATION_THRESHOLD,
             nb_semaines_suspension=Configuration.SUSPENSION_DURATION,
-            num_warnings_for_suspension=Configuration.NUM_WARNINGS_BEFORE_SUSPENSION
-            + 1,
+            num_warnings_for_suspension=num_warnings_for_suspension,
             guide_link=url_for(
                 "static", filename=Configuration.GUIDE_FILE, _external=True
             ),
