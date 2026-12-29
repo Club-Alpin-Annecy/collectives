@@ -88,6 +88,7 @@ $woodsmoke: #16181E;
 $dove-gray: #706F6F;
 $wild-sand: #F6F6F6;
 $solitude: #E1EDFF;
+$pale-sky: #5D7B86;
 
 $color-gray-bg-light: $wild-sand;
 $color-blue-bg-light: $solitude;
@@ -99,5 +100,39 @@ $color-gray-light: lighten($dove-gray, 40%);
 $color-gray-border: #767676;
 $color-black: #000;
 $color-white: #fff;
+
+// ------------------------------------------------------------------------------
+// CAF Blue Scales (Derived from brand blue $blumine #1D6989, H=198°)
+// ------------------------------------------------------------------------------
+// 1. Chromatic Blue Palette (Primary accents, states, interactive elements)
+$color-blue-50:  #ECF5F9;
+$color-blue-100: #D0E7F1;
+$color-blue-200: #A0CFE3;
+$color-blue-300: #64B5D8;
+$color-blue-400: #2F99C6;
+$color-blue-500: #227AA0;
+$color-blue-600: $blumine; // #1D6989 (Brand Primary Dark)
+$color-blue-700: #17546D;
+$color-blue-800: #124054;
+$color-blue-900: #0C2D3B;
+$color-blue-950: #071D27;
+
+// 2. CAF Slate Palette (Cool neutral scale tinted with 198° CAF blue hue)
+// Harmonizes neutrals with brand blue; closer to modern slate/Aura UI design tokens
+$color-slate-50:  #F2F6F7;
+$color-slate-100: #E0E8EB;
+$color-slate-200: #C2D0D6;
+$color-slate-300: #9FB3BC;
+$color-slate-400: #7C96A2;
+$color-slate-500: $pale-sky; // #5D7B86 (4.52:1 contrast on white, closer conversion for placeholders)
+$color-slate-600: #4F6872;
+$color-slate-700: #3D535C;
+$color-slate-800: #2C3D44;
+$color-slate-900: #1D2A30;
+$color-slate-950: #121D21;
+
+// Form inputs & dropdowns placeholder color
+$color-placeholder: $color-slate-500;
+
 
 

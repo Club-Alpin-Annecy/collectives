@@ -1,6 +1,18 @@
 """Module with various useful functions for tests."""
 
+import json
+
 from bs4 import BeautifulSoup
+
+
+def load_island_props(text: str, island_name: str) -> dict:
+    """Parse and return the embedded JSON props of a React island."""
+    soup = BeautifulSoup(text, features="html.parser")
+    island = soup.find(attrs={"data-react-island": island_name})
+    assert island is not None, f"React island {island_name!r} not found"
+    props_script = island.find("script", attrs={"data-island-props": True})
+    assert props_script is not None, f"Props script missing for {island_name!r}"
+    return json.loads(props_script.string or props_script.text)
 
 
 def load_data_from_form(text: str, form_id: str) -> dict:
@@ -54,6 +66,39 @@ def load_data_from_form(text: str, form_id: str) -> dict:
         options = i.find_all("option", {"selected": True})
         values = [o["value"] for o in options]
         data[i.attrs["name"]] = values
+    return data
+
+
+def load_event_page_props(text: str) -> dict:
+    """Return the data given to the React event page.
+
+    :param text: raw HTML of the event page
+    :returns: the props of the EventPage island
+    """
+    return load_island_props(text, "EventPage")
+
+
+def load_payment_choice_data(client, event) -> dict:
+    """Return the POST data of the price choice form of an event.
+
+    The form is no longer in the event page: the registration modal fetches it
+    from the payment-choices API, as this helper does.
+
+    :param client: logged in test client
+    :param event: event whose price choice form is loaded
+    :returns: the data the modal would post, with the pre-selected price
+    """
+    response = client.get(f"/api/event/{event.id}/payment-choices/")
+    form = response.get_json()["form"]
+    options = form["options"]
+    checked = [o for o in options if o["checked"]] or options
+    data = {
+        options[0]["name"]: checked[0]["value"],
+        form["acceptTermsName"]: "y",
+        form["submitName"]: form["submitLabel"],
+    }
+    if form["acceptGuideName"]:
+        data[form["acceptGuideName"]] = "y"
     return data
 
 

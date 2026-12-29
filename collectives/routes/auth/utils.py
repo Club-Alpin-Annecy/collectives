@@ -139,6 +139,15 @@ def get_bad_phone_message(user, emergency=False):
         """
 
 
+def build_auth_layout_config() -> dict:
+    """Return shared layout props for authentication React islands."""
+    return {
+        "coverImageUrl": url_for("images", filename="cover.jpg"),
+        "coverPosition": Configuration.COVER_POSITION,
+        "supportEmail": Configuration.SUPPORT_EMAIL,
+    }
+
+
 def get_changed_email_message(new_email: str):
     """Craft a message for when the user has changed their email adress
 

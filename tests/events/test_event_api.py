@@ -1,8 +1,12 @@
 """Test API related to event"""
 
+import json
 from datetime import date
 
+from bs4 import BeautifulSoup
+
 from collectives.models import ActivityType, EventTag, db
+from tests.fixtures import payment
 
 # pylint: disable=unused-argument,too-many-arguments
 # pylint: disable=too-many-positional-arguments
@@ -261,4 +265,101 @@ def test_event_occupied_slots_match_event_page(user1_client, event1_with_reg):
 
         response = user1_client.get(data[0]["view_uri"])
         assert response.status_code == 200
-        assert f"Inscrits {expected} / 10" in response.text
+        soup = BeautifulSoup(response.text, features="lxml")
+        script = soup.select_one(
+            '[data-react-island="EventPage"] script[data-island-props]'
+        )
+        assert script is not None
+        props = json.loads(script.string)
+        assert props["takenSlots"] == expected
+        assert props["numSlots"] == 10
+
+
+def test_event_card_fields_present(user1_client, event1):
+    """Ensure /api/events/ exposes every field read by the home page event cards."""
+    event1.tag_refs.append(EventTag(6))
+    db.session.commit()
+
+    response = user1_client.get(
+        "/api/events/?page=1&size=25&sorters[0][field]=start&sorters[0][dir]=asc"
+    )
+    assert response.status_code == 200
+    event = response.json["data"][0]
+
+    required_fields = {
+        "id",
+        "title",
+        "start",
+        "end",
+        "photo_uri",
+        "view_uri",
+        "status",
+        "visibility",
+        "num_slots",
+        "num_online_slots",
+        "free_slots",
+        "occupied_slots",
+        "registration_open_time",
+        "registration_close_time",
+        "has_free_slots",
+        "has_free_waiting_slots",
+        "has_free_online_slots",
+        "activity_types",
+        "leaders",
+        "tags",
+    }
+    assert required_fields.issubset(event.keys())
+    assert {"id", "icon", "name"}.issubset(event["activity_types"][0].keys())
+    assert {"id", "full_name", "avatar_uri"}.issubset(event["leaders"][0].keys())
+    assert {"short", "name"}.issubset(event["tags"][0].keys())
+
+
+def _payment_choices(client, event_id):
+    return client.get(f"/api/event/{event_id}/payment-choices/")
+
+
+def test_payment_choices_need_login(client, paying_event, enable_payment):
+    """Anonymous visitors cannot list the prices of an event"""
+    response = _payment_choices(client, paying_event.id)
+    assert response.status_code != 200
+
+
+def test_payment_choices_unknown_or_hidden_event(user1_client, draft_event):
+    """Unknown events and events the user cannot see give no prices"""
+    # Like for the other API routes, the application answers errors with a redirect
+    for event_id in (99999, draft_event.id):
+        response = _payment_choices(user1_client, event_id)
+        assert response.status_code in (302, 404)
+        assert response.mimetype != "application/json"
+
+
+def test_payment_choices_free_event(user1_client, event):
+    """A free event has no price to choose"""
+    response = _payment_choices(user1_client, event.id)
+    assert response.status_code == 200
+    assert response.json == {"form": None}
+
+
+def test_payment_choices_no_applicable_price(user1_client, event):
+    """No form when no price applies to the user"""
+    event.payment_items.append(payment.disabled_payment_item())
+    db.session.commit()
+
+    response = _payment_choices(user1_client, event.id)
+    assert response.status_code == 200
+    assert response.json == {"form": None}
+
+
+def test_payment_choices(user1_client, paying_event, enable_payment):
+    """The prices of the user are listed, without guide terms when the type has none"""
+    paying_event.event_type.terms_file = None
+    db.session.commit()
+
+    response = _payment_choices(user1_client, paying_event.id)
+    assert response.status_code == 200
+    form = response.json["form"]
+    assert form["actionUrl"].endswith(f"/{paying_event.id}/self_register")
+    assert form["isLeader"] is False
+    assert [option["label"] for option in form["options"]]
+    assert all("Repas" in option["label"] for option in form["options"])
+    assert form["acceptGuideName"] is None

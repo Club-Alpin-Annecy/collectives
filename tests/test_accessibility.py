@@ -2,6 +2,8 @@
 
 import re
 
+from tests import utils
+
 # pylint: disable=unused-argument
 
 
@@ -15,10 +17,11 @@ def test_login_page_structure(client):
     assert 'href="#main-content" class="skip-link"' in page
     assert '<main class="page" id="main-content"' in page
     assert '<footer class="main-footer">' in page
-    assert 'autocomplete="current-password"' in page
-    # The password can be shown with a real button
-    assert '<button type="button" class="password-reveal"' in page
-    assert 'aria-controls="password"' in page
+
+    props = utils.load_island_props(page, "AuthLogin")
+    password_field = next(f for f in props["form"]["fields"] if f["name"] == "password")
+    assert password_field["autocomplete"] == "current-password"
+    assert password_field["passwordReveal"] is True
 
 
 def test_images_have_alt(user1_client, event):
@@ -42,26 +45,21 @@ def test_menus_are_buttons(user1_client):
 
 
 def test_registration_dialogs(user1_client, event):
-    """Registration and unregistration are opened by buttons and are dialogs."""
+    """The event page offers to register, then to unregister.
+
+    The dialogs themselves are tested with the React page."""
     page = user1_client.get(f"/collectives/{event.id}", follow_redirects=True).text
-    assert (
-        '<button type="button" class="button button-primary" data-dialog-open="self-register-dialog">'
-        in page
-    )
-    assert 'id="self-register-dialog" role="dialog" aria-modal="true"' in page
+    props = utils.load_event_page_props(page)
+    assert props["cardState"] == "open"
+    assert not props["canUnregister"]
 
     user1_client.post(f"/collectives/{event.id}/self_register", follow_redirects=True)
     page = user1_client.get(f"/collectives/{event.id}", follow_redirects=True).text
-    assert 'data-dialog-open="self-unregister-dialog"' in page
-    assert 'id="self-unregister-dialog" role="dialog" aria-modal="true"' in page
-    assert '<label for="self-unregister-reason">' in page
+    assert utils.load_event_page_props(page)["canUnregister"]
 
 
 def test_form_help_is_linked_to_field(client):
-    """Help texts of generated forms are announced with their field."""
+    """Help texts of generated forms are exposed in signup island props."""
     page = client.get("/auth/signup").text
-
-    described = re.findall(r'aria-describedby="([^"]+)"', page)
-    assert described
-    for help_id in described:
-        assert f'id="{help_id}"' in page
+    props = utils.load_island_props(page, "AuthSignup")
+    assert any(field.get("description") for field in props["form"]["fields"])
