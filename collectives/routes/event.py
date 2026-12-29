@@ -29,6 +29,7 @@ from collectives.email_templates import (
     send_late_unregistration_notification,
     send_new_event_notification,
     send_reject_subscription_notification,
+    send_unjustified_absence_notification,
     send_unregister_notification,
     send_update_waiting_list_notification,
 )
@@ -1365,7 +1366,7 @@ def update_attendance(event_id):
                     # If a user is absent and it is unjustified,
                     # assign warning badges according to late unsubscription logic
                     registration.user.increment_warning_badges(registration)
-                    send_late_unregistration_notification(event, registration.user)
+                    send_unjustified_absence_notification(event, registration.user)
                 elif previous_status in sanctioned_statuses:
                     # If a user is absent and is getting cleared by a leader,
                     # remove warning badges for this registration. There may be several.

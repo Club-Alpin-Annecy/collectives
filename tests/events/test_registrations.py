@@ -8,6 +8,8 @@ from collectives.utils.time import current_time
 # pylint: disable=unused-argument
 # pylint: disable=redefined-outer-name
 # pylint: disable=unused-import
+from tests.fixtures.client import login
+from tests.mock.config import configuration_override
 from tests.mock.mail import mail_success_monkeypatch
 
 
@@ -452,6 +454,56 @@ def test_unregister_lately_expired_second_warning(
         "dernier avertissement"
         in mail_success_monkeypatch.sent_to(user.mail)[0]["subject"]
     )
+
+
+def test_unregister_lately_middle_warning(
+    client_with_valid_first_warning_badge,
+    user_with_valid_first_warning_badge,
+    event_in_less_than_x_hours_with_reg,
+    mail_success_monkeypatch,
+    configuration_override,
+):
+    """With a threshold higher than 2, a middle warning announces its number
+    in the mail subject instead of 'dernier avertissement'."""
+    configuration_override("NUM_WARNINGS_BEFORE_SUSPENSION", 10)
+    event = event_in_less_than_x_hours_with_reg
+    user = user_with_valid_first_warning_badge
+    response = client_with_valid_first_warning_badge.post(
+        f"/collectives/{event.id}/self_unregister", follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert user.number_of_valid_warning_badges() == 2
+    assert not user.has_a_valid_badge([BadgeIds.Suspended])
+
+    subject = mail_success_monkeypatch.sent_to(user.mail)[0]["subject"]
+    assert "avertissement 2" in subject
+    assert "dernier avertissement" not in subject
+
+
+def test_late_unregister_dialog_suspension_wording(
+    client,
+    user_with_no_warning_badge,
+    user_with_valid_second_warning_badge,
+    event_in_less_than_x_hours_with_reg,
+    enable_sanctions,
+):
+    """The confirmation dialog only announces a suspension risk when the next
+    late unregistration can actually suspend the account."""
+    event = event_in_less_than_x_hours_with_reg
+
+    # Without any warning badge, no suspension risk is announced
+    login(client, user_with_no_warning_badge)
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert response.status_code == 200
+    assert "a pu priver de place une personne en liste" in response.text
+    assert "suspension temporaire de votre compte" not in response.text
+
+    # With as many valid warnings as the threshold, the next late
+    # unregistration suspends the account: the risk is announced
+    login(client, user_with_valid_second_warning_badge)
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert response.status_code == 200
+    assert "suspension temporaire de votre compte" in response.text
 
 
 def test_unregister_lately_from_event_with_no_activity_type(

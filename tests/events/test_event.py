@@ -656,6 +656,32 @@ def test_update_attendance_upcoming_event(
     assert "bientôt" in confirm_mail["message"]
 
 
+def test_update_attendance_unjustified_absence_notification(
+    leader_client,
+    event1_with_reg_waiting_list,
+    mail_success_monkeypatch,
+    enable_sanctions,
+):
+    """Marking a registration as unjustified absent sends the unjustified
+    absence notification, not the late unregistration one."""
+    event = event1_with_reg_waiting_list
+    db.session.commit()
+
+    active_reg = event.active_registrations()[0]
+    data = {f"reg_{active_reg.id}": RegistrationStatus.UnJustifiedAbsentee.value}
+
+    response = leader_client.post(f"/collectives/{event.id}/attendance", data=data)
+    assert response.status_code == 302
+
+    db.session.expire(active_reg)
+    assert active_reg.status == RegistrationStatus.UnJustifiedAbsentee
+    assert active_reg.user.number_of_valid_warning_badges() == 1
+
+    notification = mail_success_monkeypatch.sent_to(active_reg.user.mail)[0]
+    assert "absence" in notification["subject"].lower()
+    assert "désinscription" not in notification["subject"].lower()
+
+
 def test_preview_redirects_non_crawlers(client, event):
     """A regular browser is redirected from the preview to the event page."""
     event.visibility = EventVisibility.External
