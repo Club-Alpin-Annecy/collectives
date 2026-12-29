@@ -333,7 +333,7 @@ def send_late_unregistration_notification(event, user):
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
-        content = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE
+        content = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.LATE_UNREGISTER_ACCOUNT_SUSPENSION_SUBJECT
     else:
         content = Configuration.LATE_UNREGISTER_WARNING_MESSAGE
@@ -387,7 +387,7 @@ def send_unjustified_absence_notification(event, user):
 
     # Determine the content and subject of the notification based on the user's badges
     if has_valid_suspended_badge:
-        content = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE
+        content = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE_v2
         title = Configuration.UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_SUBJECT
     else:
         content = Configuration.UNJUSTIFIED_ABSENCE_WARNING_MESSAGE
@@ -398,6 +398,7 @@ def send_unjustified_absence_notification(event, user):
             user_name=user.full_name(),
             event_main_leader=event.main_leader.full_name(),
             event_title=event.title,
+            nb_heures=Configuration.LATE_UNREGISTRATION_THRESHOLD,
             nb_semaines_suspension=Configuration.SUSPENSION_DURATION,
             num_warnings_for_suspension=Configuration.NUM_WARNINGS_BEFORE_SUSPENSION
             + 1,

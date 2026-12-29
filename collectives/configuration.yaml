@@ -382,7 +382,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for late self unregistration to an event.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     LATE_UNREGISTER_ACCOUNT_SUSPENSION_SUBJECT:
@@ -390,7 +394,7 @@ Template mail:
         description: Email subject for user late self unregister account suspension
         type: ShortString
 
-    LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE:
+    LATE_UNREGISTER_ACCOUNT_SUSPENSION_MESSAGE_v2:
         content: |
             Bonjour,
 
@@ -409,7 +413,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for late self unregistration account suspension.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     UNJUSTIFIED_ABSENCE_WARNING_SUBJECT:
@@ -434,7 +442,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for unjustified absence to an event.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_SUBJECT:
@@ -442,7 +454,7 @@ Template mail:
         description: Email subject for user unjustified absence
         type: ShortString
 
-    UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE:
+    UNJUSTIFIED_ABSENCE_ACCOUNT_SUSPENSION_MESSAGE_v2:
         content: |
             Bonjour,
 
@@ -461,7 +473,11 @@ Template mail:
 
             Vous recevez cet e-mail en tant qu'adhérent inscrit à une activité.
             Cet e-mail est envoyé par un automate, répondre à cet e-mail sera sans effet.
-        description: Email template content for late self unregistration to an event
+        description: >-
+            Email template content for unjustified absence account suspension.
+            Available placeholders: {user_name}, {event_main_leader}, {event_title},
+            {nb_heures}, {nb_semaines_suspension}, {num_warnings_for_suspension},
+            {guide_link}, {link}.
         type: LongString
 
     REJECTED_REGISTRATION_SUBJECT:
