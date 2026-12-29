@@ -1,4 +1,4 @@
-{% macro button(config, is_late = False, num_warning_badges = 0) -%}
+{% macro button(config, is_late = False, num_valid_warning_badges = 0) -%}
 
     <form
             action="{{url_for('event.self_unregister', event_id=event.id)}}"
@@ -20,7 +20,11 @@
                 <p>Nous vous rappelons qu’une inscription vous engage.</p>
                 {% if is_late %}
                     <p>{{ config.LATE_UNREGISTER_DIALOG_MESSAGE }}</p>
-                    {% if config.ENABLE_SANCTIONS and num_warning_badges >= config.NUM_WARNINGS_BEFORE_SUSPENSION %}
+                    {# num_valid_warning_badges is a render-time snapshot: the sanction is
+                        re-decided at submit time, and the member is notified by mail in all cases #}
+                    {% if config.ENABLE_SANCTIONS
+                          and not current_user.is_suspended()
+                          and num_valid_warning_badges >= config.NUM_WARNINGS_BEFORE_SUSPENSION %}
                         <p>
                             {{ config.LATE_UNREGISTER_DIALOG_SUSPENSION_MESSAGE }}
                             (<a href="{{ url_for('static', filename=config.GUIDE_FILE) }}">{{ config.GUIDE_TITLE }}</a>)

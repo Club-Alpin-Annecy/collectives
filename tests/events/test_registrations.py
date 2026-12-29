@@ -9,6 +9,7 @@ from collectives.utils.time import current_time
 # pylint: disable=redefined-outer-name
 # pylint: disable=unused-import
 from tests.fixtures.client import login
+from tests.fixtures.user import add_badge_to_user
 from tests.mock.config import configuration_override
 from tests.mock.mail import mail_success_monkeypatch
 
@@ -418,6 +419,11 @@ def test_unregister_lately_valid_second_warning(
         "suspension"
         in mail_success_monkeypatch.sent_to(user.mail)[0]["subject"].lower()
     )
+    message = mail_success_monkeypatch.sent_to(user.mail)[0]["message"]
+    # The body states the actual offense count and links the club guide,
+    # not the old hardcoded "troisième fois" / "Guides Collectives" text
+    assert "3ème fois" in message
+    assert "règlement du club" in message
 
 
 def test_unregister_lately_expired_second_warning(
@@ -504,6 +510,79 @@ def test_late_unregister_dialog_suspension_wording(
     response = client.get(f"/collectives/{event.id}", follow_redirects=True)
     assert response.status_code == 200
     assert "suspension temporaire de votre compte" in response.text
+
+
+def test_unregister_lately_repeat_offense_count(
+    client_with_no_warning_badge,
+    user_with_no_warning_badge,
+    event_in_less_than_x_hours_with_reg,
+    mail_success_monkeypatch,
+):
+    """A repeat offender is suspended again and the suspension mail states
+    the actual offense count, not the constant threshold + 1."""
+    event = event_in_less_than_x_hours_with_reg
+    user = user_with_no_warning_badge
+    # 3 still-valid warnings: the previous suspension has lapsed but warning
+    # badges remain valid until license expiry
+    for level in (1, 2, 3):
+        add_badge_to_user(user, BadgeIds.UnjustifiedAbsenceWarning, level=level)
+    add_badge_to_user(
+        user, BadgeIds.Suspended, expiration_date=date.today() - timedelta(days=3)
+    )
+    db.session.commit()
+
+    response = client_with_no_warning_badge.post(
+        f"/collectives/{event.id}/self_unregister", follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert user.has_a_valid_badge([BadgeIds.Suspended])
+    assert user.number_of_valid_warning_badges() == 4
+
+    message = mail_success_monkeypatch.sent_to(user.mail)[0]["message"]
+    assert "4ème fois" in message
+    assert "3ème fois" not in message
+
+
+def test_late_unregister_dialog_guard_boundaries(
+    client,
+    user_with_valid_second_warning_badge,
+    event_in_less_than_x_hours_with_reg,
+    enable_sanctions,
+    configuration_override,
+):
+    """The dialog suspension sentence follows the configured threshold, the
+    sanctions switch and the hot-configured text, and is not shown to
+    already-suspended users."""
+    event = event_in_less_than_x_hours_with_reg
+    user = user_with_valid_second_warning_badge  # 2 valid warning badges
+    login(client, user)
+
+    # One warning below the threshold: no suspension risk announced
+    configuration_override("NUM_WARNINGS_BEFORE_SUSPENSION", 3)
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert response.status_code == 200
+    assert "suspension temporaire de votre compte" not in response.text
+
+    # Sanctions disabled: the late message remains, the sentence hides
+    configuration_override("NUM_WARNINGS_BEFORE_SUSPENSION", 2)
+    configuration_override("ENABLE_SANCTIONS", False)
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert "a pu priver de place une personne en liste" in response.text
+    assert "suspension temporaire de votre compte" not in response.text
+
+    # The sentence text comes from hot configuration
+    configuration_override("ENABLE_SANCTIONS", True)
+    configuration_override("LATE_UNREGISTER_DIALOG_SUSPENSION_MESSAGE", "SENTINEL")
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert "SENTINEL" in response.text
+
+    # Already-suspended users are not told a new suspension may happen
+    add_badge_to_user(user, BadgeIds.Suspended)
+    db.session.commit()
+    response = client.get(f"/collectives/{event.id}", follow_redirects=True)
+    assert response.status_code == 200
+    assert "a pu priver de place une personne en liste" in response.text
+    assert "SENTINEL" not in response.text
 
 
 def test_unregister_lately_from_event_with_no_activity_type(
