@@ -149,6 +149,32 @@ def check_default_secrets(app):
     return bool(insecure)
 
 
+def normalize_secret_key_fallbacks(app):
+    """Turn a single-key ``SECRET_KEY_FALLBACKS`` into a one-element list.
+
+    Flask iterates ``SECRET_KEY_FALLBACKS`` to verify session cookies, so a bare
+    ``str`` or ``bytes`` would make each of its characters a signing key. Such a
+    value is wrapped in a list and a warning names the setting, never the key.
+    An empty ``str`` or ``bytes`` becomes an empty list, with no warning, so
+    that the empty key never verifies a cookie. A list, a tuple or any other
+    value is left as is.
+
+    :param app: The application being configured.
+    :type app: :py:class:`flask.Flask`
+    """
+    fallbacks = app.config.get("SECRET_KEY_FALLBACKS")
+    if not isinstance(fallbacks, (str, bytes)):
+        return
+    if not fallbacks:
+        app.config["SECRET_KEY_FALLBACKS"] = []
+        return
+    app.config["SECRET_KEY_FALLBACKS"] = [fallbacks]
+    app.logger.warning(
+        "SECRET_KEY_FALLBACKS is a single key, not a list: it was read as a "
+        "list of one key. Set it as a list in instance/config.py."
+    )
+
+
 def create_app(config_filename="config.py", extra_config=None):
     """Flask application factory.
 
@@ -176,6 +202,7 @@ def create_app(config_filename="config.py", extra_config=None):
 
     fileConfig(app.config["LOGGING_CONFIGURATION"], disable_existing_loggers=False)
     check_default_secrets(app)
+    normalize_secret_key_fallbacks(app)
 
     # Initialize plugins
     models.db.init_app(app)

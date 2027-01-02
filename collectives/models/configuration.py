@@ -2,6 +2,7 @@
 
 import enum
 import json
+import logging
 from datetime import datetime
 from threading import Lock
 from typing import List
@@ -11,6 +12,12 @@ from flask import Config, current_app
 from sqlalchemy.sql import func
 
 from collectives.models.globals import db
+from collectives.utils import secrets_crypto
+
+logger = logging.getLogger(__name__)
+
+ENCRYPTED_KEY = "encrypted"
+""" Only key of the JSON object that stores an encrypted value."""
 
 
 class ConfigurationTypeEnum(enum.Enum):
@@ -129,10 +136,20 @@ class Meta(type):
             if age < current_app.config["CONFIGURATION_CACHE_TIME"]:
                 return cached_entry["content"]
 
-        item = cls.get_item(name)
+        item = ConfigurationItem.query.filter_by(name=name).first()
         if item is None:
             raise AttributeError(f"Configuration variable '{name}' does not exist")
-        return item.content
+        return cls._cache_content(item)
+
+    def _cache_content(cls, item):
+        """Caches the content of an item, with a thread safe method.
+
+        :param item: The configuration item
+        :returns: its content, read (and decrypted) once"""
+        content = item.content
+        with cls._lock:
+            cls._cache[item.name] = {"creation": datetime.now(), "content": content}
+        return content
 
     def get_item(cls, name):
         """Get the named configuration item.
@@ -143,8 +160,7 @@ class Meta(type):
         :returns: the configuration item"""
         item = ConfigurationItem.query.filter_by(name=name).first()
         if item is not None:
-            with cls._lock:
-                cls._cache[name] = {"creation": datetime.now(), "content": item.content}
+            cls._cache_content(item)
         return item
 
     def uncache(cls, name):
@@ -224,9 +240,94 @@ class ConfigurationItem(db.Model):
         self.name = name
 
     @property
+    def is_encrypted(self) -> bool:
+        """:returns: True if the stored value is an encrypted token"""
+        stored = json.loads(self.json_content)
+        return (
+            isinstance(stored, dict)
+            and list(stored) == [ENCRYPTED_KEY]
+            and isinstance(stored[ENCRYPTED_KEY], str)
+        )
+
+    @property
+    def needs_reentry(self) -> bool:
+        """:returns: True if the value is encrypted with a key that is no longer
+        known: a technician has to enter it again."""
+        if not (self.hidden and self.is_encrypted):
+            return False
+        try:
+            secrets_crypto.decrypt(
+                json.loads(self.json_content)[ENCRYPTED_KEY], self.name
+            )
+        except secrets_crypto.DecryptionError:
+            return True
+        return False
+
+    def sync_protection(self):
+        """Makes the stored value match the ``hidden`` flag. Done at start.
+
+        * A hidden value still in clear is encrypted.
+        * A hidden value encrypted under an old key (``SECRET_KEY_FALLBACKS``) is
+          encrypted again with the current ``SECRET_KEY``.
+        * A value that is no longer hidden but still encrypted is stored in clear
+          again, if it can be read.
+
+        Only item names are logged, never values."""
+        stored = json.loads(self.json_content)
+        if not self.hidden:
+            self._reveal(stored)
+        elif self.is_encrypted:
+            token = stored[ENCRYPTED_KEY]
+            if secrets_crypto.needs_rotation(token, self.name):
+                self._store({ENCRYPTED_KEY: secrets_crypto.rotate(token, self.name)})
+                logger.info(
+                    "Configuration item %s encrypted again with the current SECRET_KEY",
+                    self.name,
+                )
+        elif isinstance(stored, str):
+            self.content = stored
+        else:
+            logger.warning(
+                "Hidden configuration item %s is not a string: it stays in clear",
+                self.name,
+            )
+
+    def _reveal(self, stored):
+        """Stores in clear a value that is no longer hidden, if it is encrypted.
+
+        :param stored: The decoded stored value"""
+        if not self.is_encrypted:
+            return
+        try:
+            self._store(secrets_crypto.decrypt(stored[ENCRYPTED_KEY], self.name))
+        except secrets_crypto.DecryptionError:
+            logger.warning(
+                "Configuration item %s is no longer hidden but cannot be decrypted",
+                self.name,
+            )
+
+    def _store(self, value):
+        """:param value: Value to dump as the stored JSON"""
+        self.json_content = json.dumps(value, ensure_ascii=False).encode("utf8")
+
+    @property
     def content(self):
-        """:returns: Converted content to right type."""
+        """:returns: Converted content to right type.
+
+        An encrypted value is decrypted. If it cannot be (``SECRET_KEY`` changed
+        without a fallback, damaged token), the content is empty, as for an unset
+        secret, and one warning names the item; the value is never logged."""
         content = json.loads(self.json_content)
+        if self.hidden and self.is_encrypted:
+            try:
+                content = secrets_crypto.decrypt(content[ENCRYPTED_KEY], self.name)
+            except secrets_crypto.DecryptionError:
+                logger.warning(
+                    "Configuration item %s cannot be decrypted: SECRET_KEY changed "
+                    "or damaged value, it must be entered again",
+                    self.name,
+                )
+                return ""
         if ConfigurationTypeEnum.Date == self.type:
             content = datetime.strptime(content, "%Y/%m/%d %H:%M:%S")
         return content
@@ -234,6 +335,9 @@ class ConfigurationItem(db.Model):
     @content.setter
     def content(self, content):
         """Set the configuration content by dumping it to json.
+
+        The value of a hidden item (a string, such as a password) is encrypted
+        first and stored as ``{"encrypted": "<token>"}``.
 
         :param object content: new content that will be converted to JSON."""
         if isinstance(content, datetime):
@@ -245,7 +349,9 @@ class ConfigurationItem(db.Model):
                     f"Invalid value {content!r} for enum configuration item "
                     f"'{self.name}': must be one of {choices}"
                 )
-        self.json_content = json.dumps(content, ensure_ascii=False).encode("utf8")
+        if self.hidden and isinstance(content, str):
+            content = {ENCRYPTED_KEY: secrets_crypto.encrypt(content, self.name)}
+        self._store(content)
 
 
 class DBAdaptedFlaskConfig(Config):

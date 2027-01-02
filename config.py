@@ -73,6 +73,17 @@ Can be set using environment variable.
 :type: string
 """
 
+SECRET_KEY_FALLBACKS = (
+    [environ["SECRET_KEY_FALLBACK"]] if environ.get("SECRET_KEY_FALLBACK") else []
+)
+"""Previous secret keys, still accepted to read what was encrypted with them.
+
+Used to rotate :py:attr:`SECRET_KEY`: see :ref:`configuration`.
+The environment variable ``SECRET_KEY_FALLBACK`` sets one old key.
+
+:type: list
+"""
+
 LOGGING_CONFIGURATION = f"{basedir}/logging.cfg"
 """Logging configuration file path.
 

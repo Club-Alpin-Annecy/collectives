@@ -42,7 +42,7 @@ by environment variables in :ref:`configuration` .
 
     For security reasons, these configurations should be configured:
 
-    * :py:attr:`config.SECRET_KEY` : Default key is public and should not be trusted in the wild.
+    * :py:attr:`config.SECRET_KEY` : Default key is public and should not be trusted in the wild. It also encrypts the hidden hot configuration secrets in the database, so keep it: see :ref:`configuration`. To change it, set the environment variable ``SECRET_KEY_FALLBACK`` to the old key for one restart.
     * :py:attr:`config.ADMINPWD` : Default password is public and should not be trusted in the wild.
 
 .. warning::

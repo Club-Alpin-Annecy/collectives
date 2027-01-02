@@ -26,6 +26,9 @@
         <div class="name">
           <b>{{ form['conf'].name }}</b><br/>
           <em>{{ form['conf'].description }}</em>
+          {% if form['conf'].needs_reentry %}
+          <br/><strong class="error">Valeur illisible (la clé SECRET_KEY a changé) : à ressaisir.</strong>
+          {% endif %}
         </div>
         <div class="input">{{ form['form'].content }}</div>
         {{ form['form'].submit(class="button button-primary") }}
